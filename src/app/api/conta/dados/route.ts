@@ -7,8 +7,10 @@ import {
   autosArquivos,
   autosConsultas,
   autosImportacoes,
+  autosPiloto,
   autosQuestoes,
   autosRecebimentos,
+  autosRoteiro,
   clientes,
   contracts,
   diasSemExpediente,
@@ -31,7 +33,7 @@ export async function GET() {
   const viewer = await getViewer();
   if (!viewer) return Response.json({ error: "não autenticado" }, { status: 401 });
 
-  const [contratos, propostas, pesquisas, aceites, acessos, listaClientes, listaTriagens, listaProcessos, listaPrazos, dias, pecas, importacoes, arquivosDosAutos, recibos, buscasSalvas, questoes, analises, achados] = await Promise.all([
+  const [contratos, propostas, pesquisas, aceites, acessos, listaClientes, listaTriagens, listaProcessos, listaPrazos, dias, pecas, importacoes, arquivosDosAutos, recibos, buscasSalvas, questoes, analises, achados, roteiro, piloto] = await Promise.all([
     db.select().from(contracts).where(eq(contracts.userId, viewer.id)).orderBy(desc(contracts.createdAt)),
     db.select().from(pricingProposals).where(eq(pricingProposals.userId, viewer.id)).orderBy(desc(pricingProposals.createdAt)),
     db.select().from(searchHistory).where(eq(searchHistory.userId, viewer.id)).orderBy(desc(searchHistory.createdAt)),
@@ -77,6 +79,8 @@ export async function GET() {
     db.select().from(autosQuestoes).where(eq(autosQuestoes.userId, viewer.id)).orderBy(desc(autosQuestoes.criadaEm)),
     db.select().from(autosAnalises).where(eq(autosAnalises.userId, viewer.id)).orderBy(desc(autosAnalises.criadaEm)),
     db.select().from(autosAchados).where(eq(autosAchados.userId, viewer.id)).orderBy(desc(autosAchados.criadoEm)),
+    db.select().from(autosRoteiro).where(eq(autosRoteiro.userId, viewer.id)),
+    db.select().from(autosPiloto).where(eq(autosPiloto.userId, viewer.id)),
   ]);
 
   const assinatura = viewer.subscription;
@@ -111,7 +115,7 @@ export async function GET() {
     prazos: listaPrazos,
     diasSemExpediente: dias,
     // Os PDFs originais e o texto lido de cada página ficam em Autos do processo, de onde podem ser baixados.
-    autosDosProcessos: { versoes: importacoes, arquivos: arquivosDosAutos, recibos, buscasSalvas, questoes, analises, achados },
+    autosDosProcessos: { versoes: importacoes, arquivos: arquivosDosAutos, recibos, buscasSalvas, questoes, analises, achados, roteiro, piloto },
     aceitesDeDocumentos: aceites,
     registrosDeAcesso: acessos,
   };

@@ -1074,3 +1074,63 @@ export const autosAchados = pgTable(
   },
   (t) => [unique().on(t.processoId, t.detector, t.chave), index().on(t.processoId, t.estado, t.prioridade)],
 );
+
+/*
+ * Etapa 4 do Causídico 2.0 (operação assistida, p. 83): o roteiro do rito e o
+ * registro do piloto. O piloto do estudo é a contestação cível contratual.
+ */
+
+/**
+ * Decisão do advogado em cada exigência do rito (src/lib/autos/rito.ts). O
+ * roteiro não decide nada: guarda o que foi coberto, o que não se aplica e o
+ * material dos autos que o advogado vinculou a cada item.
+ */
+export const autosRoteiro = pgTable(
+  "autos_roteiro",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    rito: text({ enum: ["contestacao_civel"] }).notNull(),
+    /** Id da exigência no roteiro do rito ("C09"). */
+    exigencia: text().notNull(),
+    estado: text({ enum: ["pendente", "atendida", "nao_se_aplica"] }).notNull().default("pendente"),
+    justificativa: text(),
+    /** Questões conferidas e achados que o advogado ligou a esta exigência. */
+    vinculos: jsonb().$type<{ questoes: string[]; achados: number[] }>().notNull().default({ questoes: [], achados: [] }),
+    decididoPor: uuid().references(() => users.id, { onDelete: "set null" }),
+    decididoEm: timestamp({ withTimezone: true }),
+    criadoEm: agora(),
+  },
+  (t) => [unique().on(t.processoId, t.rito, t.exigencia), index().on(t.processoId, t.estado)],
+);
+
+/**
+ * Medida do piloto por caso (Etapa 4): o tempo ativo que o advogado declara e a
+ * avaliação dele. Os marcos de relógio saem das tabelas existentes
+ * (src/lib/autos/piloto.ts); isto é a parte que só a pessoa sabe informar.
+ */
+export const autosPiloto = pgTable(
+  "autos_piloto",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    rito: text({ enum: ["contestacao_civel"] }).notNull(),
+    /** Minutos de trabalho ativo do advogado neste caso, declarados por ele. */
+    minutosAtivos: integer(),
+    /** Como ficou a qualidade, na avaliação de quem fez: texto livre. */
+    observacao: text(),
+    anotadoEm: timestamp({ withTimezone: true }),
+    criadoEm: agora(),
+  },
+  (t) => [unique().on(t.processoId, t.rito)],
+);

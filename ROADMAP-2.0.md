@@ -7,7 +7,7 @@ Acompanha a implantação do *Causídico 2.0 — Estudo técnico e arquitetura d
 | 1 · Protótipo de compilação | Casos sintéticos, manifesto, ingestão, leitura nativa, OCR seletivo, âncoras | Cobertura reconciliada e abertura da página original para achados de controle | **Concluída no caso sintético** (pendências abaixo) |
 | 2 · Gêmeo e recuperação | Versões, cortes históricos, grafo, busca lexical e híbrida, acesso por processo, reprocessamento | Reproduzir resposta em corte anterior e recuperar evidência distante sem ultrapassar permissões | **Concluída no caso sintético**, sem a lista semântica (pendências abaixo) |
 | 3 · Validação jurídica | Fonte, data, cabimento, ônus; investigação, julgador simulado, auditor | Erros materiais classificados por consequência; critérios de bloqueio e abstenção | **Concluída no caso sintético** na parte conferível; as três passagens do modelo pedem GPU (pendências abaixo) |
-| 4 · Operação assistida | Fluxo completo num rito (piloto: contestação cível contratual, TJSP) | Tempo ativo e qualidade contra a rotina convencional | Não iniciada |
+| 4 · Operação assistida | Fluxo completo num rito (piloto: contestação cível contratual, TJSP) | Tempo ativo e qualidade contra a rotina convencional | **Em andamento**: o roteiro do rito e o instrumento de medida existem; a comparação depende de GPU e de advogados avaliando |
 | 5 · Escala progressiva | Autos longos e multimodais, paralelismo, cargas separadas | p95, falhas, custo de reprocessamento e por dossiê revisado | Não iniciada |
 
 ## Etapa 1 · o que já existe
@@ -114,9 +114,34 @@ Validação jurídica (p. 83). A evidência pedida, erros materiais classificado
 6. **Ônus por elemento da questão**: hoje o ônus é conferido afirmação por afirmação. Dizer "falta prova do elemento X, que é seu" exige os elementos da questão jurídica tipados (M02 e M03).
 7. **Casos sintéticos de outras matérias**: o gabarito cobre um caso de cobrança. O estudo pede de 60 a 100 casos cegos em faixas de tamanho (p. 76).
 
-## Etapa 4 · próximo passo
+## Etapa 4 · o que já existe
 
-Operação assistida (p. 83): medir o fluxo completo num rito só — o estudo sugere contestação cível contratual no TJSP —, com simultaneidade, restauração, degradação, controle de fila e latência de revisão. A evidência para avançar: comparar tempo ativo e qualidade com a rotina convencional (braço A da p. 74), e reavaliar as alternativas de infraestrutura. Precisa de uma máquina com GPU para a validação jurídica rodar em minutos, e de advogados avaliando as saídas às cegas.
+Operação assistida (p. 83), no rito do piloto do estudo: **contestação cível contratual** (pp. 9 e 104). A etapa é de medição, e a evidência que ela pede — comparar tempo ativo e qualidade com a rotina convencional — depende de máquina com GPU e de advogados avaliando. O que está pronto é o fluxo e o instrumento de medida.
+
+- **Roteiro do rito** (`src/lib/autos/rito.ts`): as 14 exigências da contestação cível no procedimento comum, cada uma com o dispositivo, o que conferir e **o que se perde se ficar de fora**. Na ordem do trabalho: prazo e termo inicial (CPC, arts. 335, 219 e 231), prazo em dobro (229, 180, 183, 186), desinteresse na audiência (334, § 5º), representação e procuração (103 e 104), toda a defesa numa só peça (336 e 342), preliminares do art. 337 com a ressalva do § 5º, valor da causa (293), gratuidade (100), impugnação específica de cada fato (341), fatos impeditivos, modificativos e extintivos (350 e 373, II), defesa sobre o contrato, documentos (434 e 435), provas a produzir e o que falta nos autos, e reconvenção (343).
+- **O roteiro não redige e não decide**: ele aponta o material dos autos que *pode* cobrir cada item — as questões já conferidas na Etapa 3 e os achados da investigação — e guarda a decisão do advogado (coberto, não se aplica, de volta à lista) com justificativa, autor e data. A sugestão é casamento de palavras e a tela diz isso: "sugestão por palavras, não prova". Material apagado depois sai dos vínculos na leitura, para o roteiro não afirmar ter ligado o que já não existe.
+- **Andamento do caso** (`src/lib/autos/piloto.ts`): os marcos saem das tabelas que já existem, sem gravar nada duas vezes — autos chegaram, leitura concluída, primeira revisão humana, primeira questão, primeira análise pronta, última decisão humana. Com eles, os tempos: dos autos até a leitura, espera na fila de IA, duração da análise e **latência de revisão** (de cada resultado pronto até a primeira decisão humana depois dele, mediana e p90), mais o número de resultados prontos que ninguém revisou ainda — que é pendência, não zero.
+- **Tempo ativo declarado** (`autos_piloto`): o único número que o sistema não consegue derivar. É com ele que a comparação com a rotina convencional vai ser feita, então a tela pede os minutos de trabalho ativo no caso e a avaliação de quem fez.
+
+### Medições da Etapa 4 (01/12/2026)
+
+| O que | Resultado |
+|---|---|
+| Regras do rito e as contas de tempo | 21 testes (`tests/e2e/autos-rito.spec.ts`), sem IA e sem banco |
+| Roteiro e painel do caso na tela | 3 casos de ponta a ponta (`tests/e2e/autos-roteiro.spec.ts`), sem IA e sem OCR: as 14 exigências, a decisão com justificativa registrada e o tempo ativo declarado |
+| Comparação com a rotina convencional | **Não medida.** Depende da máquina com GPU (a validação jurídica precisa responder em minutos) e de advogados avaliando casos às cegas |
+
+### Pendências da Etapa 4
+
+1. **A medição em si**: rodar o fluxo completo num caso de contestação, com a IA respondendo em minutos, e comparar tempo ativo e qualidade com um caso conduzido na rotina convencional (braços A e F da p. 74 do estudo). Sem isso a etapa não fecha.
+2. **Simultaneidade, restauração e degradação**: os mecanismos existem (concessão por tentativa na leitura, retomada de tarefa abandonada na fila de IA, teto por pessoa, análise que falha com a IA fora do ar e pode ser refeita), mas faltam os cenários de teste que o estudo pede, e eles precisam de uma máquina que aguente IA e navegador ao mesmo tempo.
+3. **Revisão por advogado(a) do roteiro**: as 14 exigências e as consequências escritas nelas são conteúdo jurídico e precisam de conferência antes do piloto.
+4. **Outros ritos**: só a contestação cível do procedimento comum está escrita. Juizado, trabalhista e penal precisam de roteiro próprio, como a tabela de vias da Etapa 3.
+5. **Fatos da inicial item a item**: a impugnação específica (art. 341) é a exigência que mais depende de leitura humana hoje, porque listar os fatos alegados na inicial exige as proposições do M02.
+
+## Etapa 5 · próximo passo
+
+Escala progressiva (p. 83): autos longos e multimodais, mais paralelismo e cargas concorrentes separadas. A evidência para avançar: dimensionar capacidade com p95, taxa de falhas, custo de reprocessamento, duração da fila e custo por dossiê revisado. A leitura já foi medida em 14.000 páginas (Etapas 1 e 2); o que falta medir é a validação jurídica em escala, com a GPU contratada, e o custo por dossiê.
 
 ## Decisões que não são técnicas
 
@@ -135,11 +160,11 @@ Operação assistida (p. 83): medir o fluxo completo num rito só — o estudo s
 | M04 Grafo | Relações candidatas entre páginas no próprio PostgreSQL (menções com validade, citações de folha), usadas na busca (Etapa 2). Faltam proposições, teses e argumentos como nós |
 | M05 Investigação | Seis detectores determinísticos sobre páginas e menções, com indício, diligência e condição de descarte, decididos pelo advogado (Etapa 3). Faltam os detectores que dependem de datas tipadas por documento |
 | M06–M08 Arena, perspectivas, simulador | Julgador simulado e auditor independente (cego à conclusão) na validação dos autos, com mandatos separados (Etapa 3); a auditoria de contratos já usa perspectivas. Faltam teses seladas, ciclo de oposição e simulador de cenários |
-| M09 Planejamento | Não iniciado |
+| M09 Planejamento | Roteiro do rito da contestação cível: exigências com dispositivo, consequência de ficar de fora e decisão registrada do advogado (Etapa 4). Faltam opções comparáveis, custos e critérios de abandono |
 | M10 Auditoria jurídica | Conferência de citações no acervo (`src/lib/acervo/citacoes.ts`) e verificador determinístico dos autos: fonte, transcrição, valor, identificador, data, folha, ônus e cabimento, com saída por item e erro classificado por consequência (Etapa 3) |
 | M11 Pesquisa | Pesquisa com IA existente (`src/lib/ai/research.ts`); comparar com o M11 do estudo (busca contrária, inteiro teor, vigência) |
 | M12 Produção de peças | Fora do escopo: a IA recomenda, não redige (mudança depende dos Termos de Uso, p. 59) |
 | M13 Acompanhamento | Prazos manuais existentes; sem ingestão de atos |
 | M14 Aprendizagem supervisionada | Não iniciado |
-| M15 Avaliação | Testes de ponta a ponta e de carga existentes; caso sintético dos autos e gabarito jurídico com oito questões, erros plantados e relatório de erros materiais por consequência (`npm run autos:avaliar`) |
+| M15 Avaliação | Testes de ponta a ponta e de carga existentes; caso sintético dos autos e gabarito jurídico com oito questões, erros plantados e relatório de erros materiais por consequência (`npm run autos:avaliar`); marcos, latência de revisão e tempo ativo declarado por caso (Etapa 4) |
 | M16 Governança | Papéis, auditoria, LGPD e pentest existentes; isolamento dos autos por conta coberto em teste |

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { and, count, eq, inArray, max, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { autosAchados, autosAnalises, autosArquivos, autosConsultas, autosImportacoes, autosLeituras, autosPaginas, autosQuestoes, autosRecebimentos, processos } from "@/db/schema";
+import { autosAchados, autosAnalises, autosArquivos, autosConsultas, autosImportacoes, autosLeituras, autosPaginas, autosPiloto, autosQuestoes, autosRecebimentos, autosRoteiro, processos } from "@/db/schema";
 import { requireSubscriber } from "@/lib/auth";
 import { clienteDoUsuario } from "@/lib/crm";
 import { removerOriginaisDoProcesso } from "@/lib/autos/armazenamento";
@@ -15,6 +15,7 @@ import { autosHabilitado } from "@/lib/autos/habilitado";
 import { processoDoUsuario } from "@/lib/autos/dossie";
 import { questaoDoUsuario } from "@/lib/autos/questoes";
 import { varrerInvestigacao } from "@/lib/autos/investigacao";
+import { CONTESTACAO } from "@/lib/autos/rito";
 import { enfileirar } from "@/lib/ai/fila";
 import { buscarHibrido, impressaoDoResultado, type AchadoHibrido, type ResultadoBusca } from "@/lib/autos/recuperacao";
 import type { ActionState } from "@/lib/types";
@@ -498,4 +499,87 @@ export async function decidirAchado(_prev: ActionState, formData: FormData): Pro
   if (!achado) return { error: "Achado não encontrado." };
   revalidatePath(`/painel/autos/${achado.processoId}`);
   return { ok: true, mensagem: "Registrado." };
+}
+
+// ---------------------------------------------------------------------------
+// Etapa 4 · roteiro do rito e medida do piloto
+// ---------------------------------------------------------------------------
+
+/**
+ * Decisão do advogado numa exigência do rito: coberto, não se aplica ou de volta
+ * para a lista. Fica registrada com autor, data e o material dos autos que ele
+ * ligou ao item.
+ */
+export async function decidirExigencia(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const viewer = await assinante();
+  const processoId = uuid(formData.get("processoId"));
+  const exigenciaId = String(formData.get("exigencia") ?? "");
+  const estado = String(formData.get("estado"));
+  const justificativa = String(formData.get("justificativa") ?? "").trim().slice(0, 1000);
+  const questoes = formData.getAll("questao").map(String).filter((v) => /^[0-9a-f-]{36}$/i.test(v));
+  const achados = formData.getAll("achado").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+
+  if (!processoId || !(await processoDoUsuario(viewer.id, processoId))) return { error: "Processo não encontrado." };
+  if (!CONTESTACAO.some((e) => e.id === exigenciaId)) return { error: "Item do roteiro não encontrado." };
+  if (!["pendente", "atendida", "nao_se_aplica"].includes(estado)) return { error: "Decisão inválida." };
+  if (estado === "nao_se_aplica" && justificativa.length < 3) return { error: "Diga em uma linha por que este item não se aplica ao caso." };
+  if (estado === "atendida" && justificativa.length < 3 && !questoes.length && !achados.length) {
+    return { error: "Para marcar como coberto, vincule uma questão ou um achado, ou escreva onde o item foi coberto." };
+  }
+
+  const decidido = estado === "pendente" ? null : new Date();
+  await db
+    .insert(autosRoteiro)
+    .values({
+      userId: viewer.id,
+      processoId,
+      rito: "contestacao_civel",
+      exigencia: exigenciaId,
+      estado: estado as "pendente" | "atendida" | "nao_se_aplica",
+      justificativa: justificativa || null,
+      vinculos: { questoes, achados },
+      decididoPor: decidido ? viewer.id : null,
+      decididoEm: decidido,
+    })
+    .onConflictDoUpdate({
+      target: [autosRoteiro.processoId, autosRoteiro.rito, autosRoteiro.exigencia],
+      set: {
+        estado: estado as "pendente" | "atendida" | "nao_se_aplica",
+        justificativa: justificativa || null,
+        vinculos: { questoes, achados },
+        decididoPor: decidido ? viewer.id : null,
+        decididoEm: decidido,
+      },
+    });
+  revalidatePath(`/painel/autos/${processoId}/rito`);
+  return { ok: true, mensagem: "Registrado." };
+}
+
+/**
+ * O tempo ativo do advogado no caso e a avaliação dele. É a parte da medição da
+ * Etapa 4 que o sistema não consegue derivar: sem ela, não há com o que comparar
+ * a rotina convencional.
+ */
+export async function anotarPiloto(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const viewer = await assinante();
+  const processoId = uuid(formData.get("processoId"));
+  const bruto = String(formData.get("minutosAtivos") ?? "").trim();
+  const observacao = String(formData.get("observacao") ?? "").trim().slice(0, 2000);
+  if (!processoId || !(await processoDoUsuario(viewer.id, processoId))) return { error: "Processo não encontrado." };
+
+  const minutos = bruto ? Math.trunc(Number(bruto)) : null;
+  if (minutos !== null && (!Number.isFinite(minutos) || minutos < 0 || minutos > 100_000)) {
+    return { error: "Informe os minutos de trabalho ativo como um número entre 0 e 100.000, ou deixe em branco." };
+  }
+  if (minutos === null && !observacao) return { error: "Informe os minutos ativos ou escreva a sua avaliação." };
+
+  await db
+    .insert(autosPiloto)
+    .values({ userId: viewer.id, processoId, rito: "contestacao_civel", minutosAtivos: minutos, observacao: observacao || null, anotadoEm: new Date() })
+    .onConflictDoUpdate({
+      target: [autosPiloto.processoId, autosPiloto.rito],
+      set: { minutosAtivos: minutos, observacao: observacao || null, anotadoEm: new Date() },
+    });
+  revalidatePath(`/painel/autos/${processoId}/rito`);
+  return { ok: true, mensagem: "Anotado." };
 }

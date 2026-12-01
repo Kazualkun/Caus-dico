@@ -84,6 +84,11 @@ async function Dossie({ params, searchParams }: Pick<Props, "params" | "searchPa
             <Button asChild variant="outline" size="lg">
               <Link href={`/painel/prazos/processos/${p.id}`}>Prazos do processo</Link>
             </Button>
+            {!noCorte && arquivos.length > 0 && (
+              <Button asChild variant="outline" size="lg">
+                <Link href={`/painel/autos/${p.id}/rito`}>Roteiro da contestação</Link>
+              </Button>
+            )}
             {!noCorte && comFalha > 0 && (
               <ActionButton variant="outline" size="lg" action={reprocessarFalhas.bind(null, p.id)} pendingText="…">
                 Reler arquivos com falha

@@ -170,3 +170,20 @@ Legenda: ✅ Conforme · ⚠️ Parcial · ❌ Não conforme · ➖ Não se apli
 1. Revisão por advogado(a) da tabela de vias e prazos, da distribuição do ônus e da classificação dos erros por consequência: é essa tabela que decide o que bloqueia uma resposta.
 2. Decidir se a modalidade aparece para o cliente final ou só para o advogado (hoje é só do advogado, como o resto do painel).
 3. Avaliar, nos Termos de Uso, se é preciso dizer expressamente que a validação é apoio à decisão do advogado e que a conferência automática não substitui a leitura dos autos.
+
+## 2026-12-01 — Roteiro do rito da contestação (Causídico 2.0, Etapa 4)
+
+**O que entrou.** Um roteiro do rito para a contestação cível no procedimento comum: 14 exigências, cada uma com o dispositivo do CPC, o que conferir e a consequência de ficar de fora. Ao lado dele, o andamento do caso (marcos de relógio, tempo de fila, duração das análises, latência de revisão) e o tempo ativo que o advogado declara.
+
+**Limites assumidos no código.**
+
+- **O roteiro não redige a peça nem trechos dela**, como no resto do produto: ele diz o que o rito exige e o que se perde se o item ficar de fora. Nenhum campo pede ou produz texto pronto para a contestação.
+- **O roteiro não decide nada.** A sugestão de material é casamento de palavras, declarado como tal na tela ("sugestão por palavras, não prova"), e cada item só muda de estado por decisão do advogado, com justificativa, autor e data.
+- **Alcance declarado**: só a contestação cível do procedimento comum. Juizado, trabalhista e penal não têm roteiro, e a tela não finge que têm.
+- **Nada de novo é tratado**: o andamento do caso é derivado dos registros que já existiam (importações, leituras, análises, achados). O único dado novo é o tempo ativo e a avaliação que o advogado digita, em `autos_piloto`, que saem na exportação LGPD e são apagados com o processo ou com a conta.
+
+**O que falta de revisão jurídica.**
+
+1. Conferência das 14 exigências e das consequências escritas nelas, por advogado(a), antes de usar o roteiro num caso real. São o enunciado do rito: errar aqui é pior que não ter o roteiro.
+2. Avaliar se o roteiro deve trazer os prazos em dobro e o termo inicial do art. 231 em forma de cálculo (hoje ele manda conferir, e o cálculo fica no módulo de Prazos, com os dias úteis e os feriados que o advogado cadastrou).
+3. Decidir, para o piloto, como os advogados avaliadores vão registrar a qualidade: hoje há um campo de observação por caso, sem rubrica fechada.

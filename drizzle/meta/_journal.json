@@ -85,6 +85,13 @@
       "when": 1796126458051,
       "tag": "0011_autos_validacao",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796131958100,
+      "tag": "0012_autos_rito",
+      "breakpoints": true
     }
   ]
 }
