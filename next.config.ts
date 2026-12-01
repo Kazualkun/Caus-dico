@@ -25,8 +25,9 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: CABECALHOS_DE_SEGURANCA }];
   },
   partialPrefetching: true,
-  // Bibliotecas de PDF/DOCX e o driver do PostgreSQL rodam fora do bundle do servidor.
-  serverExternalPackages: ["@react-pdf/renderer", "unpdf", "mammoth", "pg"],
+  // Bibliotecas de PDF/DOCX, o OCR (binário nativo do canvas e worker do Tesseract) e o
+  // driver do PostgreSQL rodam fora do bundle do servidor.
+  serverExternalPackages: ["@react-pdf/renderer", "unpdf", "mammoth", "pg", "tesseract.js", "@napi-rs/canvas"],
   experimental: {
     // Contratos em PDF/DOCX de até 20 MB (+ folga do multipart).
     serverActions: { bodySizeLimit: "21mb" },

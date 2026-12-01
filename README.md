@@ -1,6 +1,6 @@
 # Causídico — MVP
 
-Plataforma SaaS para advogados: **precificação de honorários** (com análise do caso por IA), **auditoria de contratos**, **recomendação de peças**, **pesquisa jurídica**, **prazos processuais**, **CRM com link de triagem** e um **acervo de legislação** atualizável, com checkout por Pix, cartão ou boleto e uma área administrativa com papéis. A IA roda localmente (Ollama + Qwen) e **orienta, mas não redige**: não gera peças, minutas nem cláusulas.
+Plataforma SaaS para advogados: **precificação de honorários** (com análise do caso por IA), **auditoria de contratos**, **recomendação de peças**, **pesquisa jurídica**, **prazos processuais**, **autos do processo** (inventário página a página, primeira etapa do Causídico 2.0), **CRM com link de triagem** e um **acervo de legislação** atualizável, com checkout por Pix, cartão ou boleto e uma área administrativa com papéis. A IA roda localmente (Ollama + Qwen) e **orienta, mas não redige**: não gera peças, minutas nem cláusulas.
 
 | Camada | Escolha |
 |---|---|
@@ -46,6 +46,8 @@ Verificações: `npm run typecheck`, `npm run lint`, `npm run build` e `npm run 
 - **Público:** página inicial, contato, documentos legais.
 - **Fila de IA (`tests/e2e/fila.spec.ts`):** teto de 3 tarefas por pessoa, posição na fila na tela, painel "Suas análises de IA" e exclusão que tira a tarefa da fila.
 - **Acervo (`tests/e2e/acervo-parser.spec.ts`):** rótulo e âncora dos artigos ("Art. 11. O Prêmio…", "Artigo 11 - O Plano…", "Art. 1o", "Art. 5º-A").
+- **Autos (`tests/e2e/autos.spec.ts` e `autos-leitura.spec.ts`):** com o caso sintético da cobrança, envio de três volumes, leitura página a página, OCR das páginas escaneadas (as quatro com texto ficam legíveis, a foto fica sem conteúdo e o texto ilegível continua em revisão), cobertura contra o índice, busca de "R$ 60.000,00" e de uma data lida por OCR até a página com âncora, original baixado com o mesmo SHA-256, ausência dita em relação às páginas legíveis, revisão humana (correção de página ilegível e confirmação de página com datas divergentes entre duas leituras), reenvio idêntico sem nova leitura, volume retificado marcado como possível versão, busca híbrida do depoimento até a manifestação, a sentença e o comprovante por relações, corte da versão 1 sem o que veio depois, busca salva refeita no mesmo corte com a mesma impressão digital, reprocessamento seletivo (30% do manifesto), relações que não atravessam processos, outra conta sem acesso, origem externa recusada e exclusão dos originais. Também as regras de carimbo (e-SAJ e PJe), estado da página, hash do conteúdo, campos críticos, comparação de leituras, menções e fusão por posição. Não dependem da IA; o OCR roda de verdade e leva alguns minutos.
+- **Validação jurídica dos autos (`tests/e2e/autos-validacao.spec.ts`):** 52 casos das regras da Etapa 3, sem IA e sem banco — ônus pelo art. 373 do CPC, cabimento e prazo de cada via (apelação de interlocutória é incabível; embargos são de 5 dias, não 15; fora do procedimento comum fica "fora do alcance"), conferência da fonte e da transcrição, valor com dígito perdido, identificador e data sem fonte, data posterior ao corte, folha trocada, página de outro processo, página que aguarda OCR, classificação de cada erro por consequência, os oito critérios de bloqueio e abstenção com sua precedência, e a pergunta virando consultas da busca.
 
 Os testes de IA rodam de verdade com a IA local no ar (`npm run ia:iniciar`); sem ela, verificam que a falha chega ao usuário como mensagem clara. Com a IA, a suíte leva bem mais tempo: cada auditoria leva alguns minutos numa placa de 8 GB.
 
@@ -79,9 +81,39 @@ Em **Administração → Curadoria do acervo** a equipe inclui normas (ex.: publ
 
 O assinante vê na página de cada norma de onde veio o texto e se (e como) foi conferido. A conferência automática depende de a fonte oficial responder: o Planalto, por exemplo, recusa acesso automatizado de alguns servidores, e aí a conferência fica para a revisão manual.
 
+## Autos do processo (Causídico 2.0 · Etapas 1 a 3)
+
+O **compilador dos autos**, o **gêmeo com cortes no tempo** e a **validação jurídica** do estudo técnico do Causídico 2.0. Plano, medições e o que falta em [ROADMAP-2.0.md](ROADMAP-2.0.md).
+
+- **Envio** (`/painel/autos`): o advogado abre os autos de um processo e envia os PDFs (volumes, peças, anexos), até 300 MB cada, opcionalmente com o total de páginas do índice do tribunal. Cada envio é uma versão dos autos, com recibo por arquivo e SHA-256. O mesmo PDF de novo não é relido; um envio interrompido continua na mesma versão.
+- **Leitura nativa** em segundo plano (`src/lib/autos/fila.ts`), página a página, com ponto de retomada a cada 25 páginas. Cada página recebe estado (legível, em revisão, aguarda OCR, sem conteúdo, falha), carimbo de folha do e-SAJ e do PJe, hash do texto e versão do leitor.
+- **OCR seletivo** (`src/lib/autos/ocr.ts`): só as páginas digitalizadas ou com texto nativo duvidoso, renderizadas a 300 dpi e lidas pelo Tesseract em português, no próprio servidor (o modelo vem como dependência; nada é baixado nem enviado para fora). Valores, datas, números de processo e outros números com confiança baixa disparam uma **segunda leitura** por outro método; se as duas discordarem, a página fica em revisão com as duas versões lado a lado. Na digitalizada vale a leitura do OCR; na duvidosa, só se sair legível. Toda leitura fica no histórico da página (`autos_leituras`).
+- **Revisão humana**: na página em revisão, quem conferiu no original confirma o texto ou grava a correção. A revisão é registrada com autor e data, a leitura anterior continua no histórico e o texto volta à busca.
+- **Na tela**: cobertura com denominadores separados (recebidas contra o índice; leitura contra as recebidas), mapa por intervalos de páginas, busca com trecho e âncora, página com o texto lido, a leitura (nativa ou OCR, confiança), o histórico e o link para o original na página exata.
+- **Originais** ficam em `%LOCALAPPDATA%/causidico/objetos` (ou `CAUSIDICO_OBJETOS`), por conta e processo, e saem com o processo, a conta ou "Excluir os autos". A rotina diária apaga originais sem registro. A Política de Privacidade prevê essa guarda desde a versão 2026-11-30.
+- **Desligado em produção** até `AUTOS_HABILITADO=true`, porque os originais ficam em disco: só num servidor com disco persistente (veja [DEPLOY.md](DEPLOY.md), seção Autos do processo).
+- **Trabalhador separado**: em produção, o site roda com `AUTOS_FILA=false` e a leitura e o OCR rodam em `npm run autos:trabalhar`, para a CPU do OCR não competir com o site.
+- **Relações entre páginas** (`src/lib/autos/mencoes.ts`): valores, datas, lotes, faturas, números de processo e citações de folha ("conforme fls. 14") de cada página, com validade no tempo.
+- **Busca híbrida** (`src/lib/autos/recuperacao.ts`): o texto acha as páginas; as relações levam, em até 2 saltos, às páginas ligadas a elas (a manifestação que cita o depoimento, a sentença que cita a manifestação, o comprovante com o mesmo valor e lote). Cada achado mostra o caminho.
+- **Cortes**: "Ver os autos como estavam em" reconstrói tudo num instante anterior (arquivos, leituras, revisões e relações de então). Uma busca salva guarda o corte e a impressão digital do resultado, e pode ser refeita depois para conferir que dá o mesmo.
+- **Questões jurídicas** (`src/lib/autos/analise.ts`): o advogado pergunta, diz que polo representa, o rito e o ato em exame. A IA responde só com as páginas destes autos, citando a folha e transcrevendo o trecho de cada afirmação; um **verificador determinístico** (`verificacao.ts`) confere fonte, transcrição, valores, identificadores, datas, folhas, ônus (CPC, art. 373) e cabimento (via e prazo) contra a lei. Depois vêm o **julgador simulado** (cenários com fundamento, efeito e condição de mudança) e um **auditor independente**, que confere as afirmações sem receber a conclusão e só pode agravar o resultado da conferência.
+- **Erros materiais por consequência e critérios de parada** (`juridico.ts`, `criterios.ts`): cada defeito é classificado pelo que muda (resultado, fundamento, forma ou nada). Quatro critérios de bloqueio e quatro de abstenção, escritos antes da análise, cada um com responsável, alcance, evidência de correção e condição de retomada. Com erro que muda o resultado, ou sem base nos autos, a conclusão não é entregue: aparecem o motivo e o que falta.
+- **Investigação dos autos** (`investigacao.ts`): folha citada e não localizada, mesmo valor no mesmo lote em documentos diferentes, valores divergentes, leitura em revisão, páginas sem leitura e volume repetido. Cada sinal é hipótese com condição de descarte, e a decisão (confirmado, em parte, refutado) fica registrada com autor e data.
+
+```bash
+npm run autos:sintetico                         # caso sintético da cobrança em PDF (4 volumes) para enviar pela tela
+npm run autos:sintetico -- --paginas 14000      # autos grandes, 25% escaneadas
+npm run autos:medir                             # lê o caso sintético sem banco e mostra estados e tempos
+npm run autos:medir -- --ocr                    # o mesmo, com o OCR seletivo
+npm run autos:medir -- --pasta C:\caminho\pdfs --ocr --amostra 50   # PDFs reais de uma pasta, OCR numa amostra
+npm run autos:trabalhar                         # processo trabalhador da leitura e do OCR (com AUTOS_FILA=false no site)
+npm run autos:avaliar                           # gabarito jurídico das 8 questões, sem IA (confere a classificação dos erros)
+npm run autos:avaliar -- --modelo               # o mesmo com o modelo de verdade (precisa de npm run ia:iniciar; GPU recomendada)
+```
+
 ## Rotina diária
 
-`GET /api/cron/diario` com `Authorization: Bearer <CRON_SECRET>` aplica a política de retenção (registros de acesso após 6 meses, e-mails após 7 dias, métricas de IA após 2 anos, mensagens de contato 2 anos após a resposta, auditoria, pedidos LGPD respondidos e cobranças de contas excluídas após 5 anos), verifica o DOU (Seção 1 e edição extra), enriquece 200 normas e confere a integridade dos textos conferidos (SHA-256). Na Vercel, o agendamento já está em `vercel.json` (todo dia às 6h de Brasília); basta definir `CRON_SECRET`. A sincronização Git do acervo precisa de disco e roda num worker (máquina própria ou job agendado) com `npm run acervo:sincronizar`.
+`GET /api/cron/diario` com `Authorization: Bearer <CRON_SECRET>` aplica a política de retenção (registros de acesso após 6 meses, e-mails após 7 dias, métricas de IA após 2 anos, mensagens de contato 2 anos após a resposta, auditoria, pedidos LGPD respondidos e cobranças de contas excluídas após 5 anos), verifica o DOU (Seção 1 e edição extra), enriquece 200 normas, confere a integridade dos textos conferidos (SHA-256) e apaga originais dos autos sem registro no banco e envios interrompidos há mais de um dia. Na Vercel, o agendamento já está em `vercel.json` (todo dia às 6h de Brasília); basta definir `CRON_SECRET`. A sincronização Git do acervo precisa de disco e roda num worker (máquina própria ou job agendado) com `npm run acervo:sincronizar`.
 
 ## Segurança
 
@@ -116,13 +148,14 @@ A empresa ainda não foi aberta: em `src/lib/legal.ts`, os dados que não existe
 
 ```
 .
-├─ drizzle/                         migrações (0000: busca textual; 0001: esquema; 0002: limites de tentativas; 0003: curadoria, pagamentos, contato; 0004: CRM, prazos, peças; 0005: fila de IA; 0006: índice do apelido)
+├─ drizzle/                         migrações (0000: busca textual; 0001: esquema; 0002: limites de tentativas; 0003: curadoria, pagamentos, contato; 0004: CRM, prazos, peças; 0005: fila de IA; 0006: índice do apelido; 0007: autos do processo; 0008: OCR seletivo e histórico das leituras; 0009: cortes, menções e buscas salvas; 0010: índice das menções pendentes; 0011: questões, análises e achados da validação jurídica)
 ├─ tests/e2e/                       testes de ponta a ponta (Playwright) e contratos de exemplo
 ├─ vercel.json                      agendamento da rotina diária
 ├─ scripts/
 │  ├─ db.mts                        PostgreSQL local: iniciar, parar, status
 │  ├─ ia.mts                        IA local (Ollama): iniciar, parar, status, baixar
 │  ├─ acervo.mts                    sincronizar, dou, enriquecer, status, rotulos
+│  ├─ autos/                        caso sintético dos autos (gerador.ts, sintetico.mts), medição da leitura e do OCR (medir.mts) e trabalhador (trabalhador.mts)
 │  ├─ carga/                        teste de carga: perfis de GPU, emulador, simulação da fila e roteiro com N advogados
 │  ├─ usuarios.mts                  papel <email> <papel>, equipe
 │  ├─ contas-teste.mts              uma conta de teste por papel (só banco local)
@@ -140,6 +173,7 @@ A empresa ainda não foi aberta: em `src/lib/legal.ts`, os dados que não existe
    │  └─ api/                       auth, webhook do Asaas, cron diário, PDF, DOCX, exportação de dados
    ├─ lib/
    │  ├─ acervo/                    espelho Git, parser, gravação, busca, fontes oficiais
+│  ├─ autos/                     armazenamento dos originais, leitor de PDF, OCR seletivo, classificação das páginas, fila de leitura e OCR, menções e histórico, busca híbrida, validação jurídica (regras do CPC, verificador determinístico, critérios de bloqueio e abstenção, investigação), consultas do dossiê
    │  ├─ ai/                        cliente Ollama, equipe de auditoria, pesquisa, análise do caso, explicações
    │  ├─ billing/                   Asaas, webhook, arrependimento
    │  ├─ pricing/                   motor de honorários e proposta
@@ -153,7 +187,8 @@ A empresa ainda não foi aberta: em `src/lib/legal.ts`, os dados que não existe
 
 - **PostgreSQL + Better Auth em vez de Supabase**: o mesmo banco roda local e no Neon, sem serviços acoplados. A autorização é feita no servidor: toda consulta de dado de usuário filtra pelo dono.
 - **Asaas em vez de Stripe**: o Stripe não cobra assinatura recorrente por Pix no Brasil. A troca de gateway fica isolada em `src/lib/billing/`.
-- **Arquivos de contrato**: o PDF ou DOCX é lido em memória para extrair o texto e não é guardado.
+- **Arquivos de contrato**: o PDF ou DOCX é lido em memória para extrair o texto e não é guardado. Os **autos** são diferentes: o original fica guardado, porque cada afirmação precisa reabrir a página exata (ver a seção Autos do processo).
+- **Autos fora do proxy**: com o `proxy.ts`, o Next guarda o corpo de cada requisição na memória e o corta em 10 MB sem erro (`proxyClientMaxBodySize`). As rotas de `/api/autos` ficam fora do matcher e conferem sessão, assinatura e origem (contra CSRF) por conta própria (`src/lib/autos/acesso.ts`).
 - **IA local em vez de API**: o conteúdo não sai do servidor e não há custo por token; o consumo é tempo de GPU. O modelo e o Ollama ficam em `%LOCALAPPDATA%/causidico/ollama`, fora do OneDrive. Uma auditoria faz 4 chamadas, a pesquisa e a peça 2, a análise do caso 1. O uso (tokens e tempo) aparece em Administração → Tarefas e uso de IA.
 - **Fila de IA no banco** (`src/lib/ai/fila.ts`, tabela `tarefas_ia`): auditoria, pesquisa, peça e triagem entram numa fila que sobrevive a reinícios (a tarefa de um processo que parou volta para a fila pelo sinal de vida). `IA_PARALELO` define as vagas paralelas, igual ao paralelismo do servidor de IA. Entre as tarefas na fila, passa antes quem tem menos tarefas rodando, e cada pessoa tem no máximo 3 ao mesmo tempo (`IA_MAX_POR_USUARIO`). A triagem pública vai depois das demais. A análise do caso, em que o advogado espera na tela, passa à frente na próxima vaga e desiste depois de 180 s (`IA_ESPERA_MAXIMA_S`). A tela mostra a posição e a previsão, e a administração mostra a fila agora.
 - **Cota do plano**: contada na mesma tabela, que não guarda conteúdo. Apagar o item não devolve a cota; erro e cancelamento antes de começar não contam. A cota e o teto por pessoa são conferidos na mesma transação que cria a tarefa, sob uma trava por usuário, então pedidos simultâneos não passam do limite.

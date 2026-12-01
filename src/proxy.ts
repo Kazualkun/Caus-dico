@@ -38,7 +38,10 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Tudo, exceto arquivos estáticos, a API de autenticação, webhooks e cron.
-    "/((?!_next/static|_next/image|favicon.ico|api/auth|api/webhooks|api/cron|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Tudo, exceto arquivos estáticos, a API de autenticação, webhooks, cron e os autos.
+    // Os autos ficam de fora porque, com o proxy, o Next guarda o corpo da requisição
+    // na memória e o corta em 10 MB sem avisar (proxyClientMaxBodySize): um volume dos
+    // autos chegaria truncado. As rotas de /api/autos conferem a sessão por conta própria.
+    "/((?!_next/static|_next/image|favicon.ico|api/auth|api/webhooks|api/cron|api/autos|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

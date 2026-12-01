@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   bigserial,
   boolean,
@@ -22,6 +23,9 @@ import { users } from "./auth-schema";
 import type { Conferencia, DadosNorma } from "@/lib/acervo/tipos-curadoria";
 import type { CartaProposta, ContractAnalysisData, RecomendacaoPecaData, ResearchData } from "@/lib/ai/schemas";
 import type { AnaliseCaso } from "@/lib/ai/analise-caso";
+import type { ErroMaterial, CriterioAcionado } from "@/lib/autos/criterios";
+import type { EscopoDaAnalise, RespostaDaAnalise } from "@/lib/autos/tipos-validacao";
+import type { AfirmacaoConferida } from "@/lib/autos/verificacao";
 import type { RespostasTriagem } from "@/lib/triagem";
 import type { ParametrosPrazo, Ramo } from "@/lib/prazos/calculo";
 import type { BillingFormat, PricingInputs, PricingResult } from "@/lib/pricing/engine";
@@ -416,7 +420,7 @@ export const tarefasIa = pgTable(
   {
     id: bigserial({ mode: "number" }).primaryKey(),
     userId: uuid().references(() => users.id, { onDelete: "cascade" }),
-    tipo: text({ enum: ["auditoria", "pesquisa", "peca", "triagem"] }).notNull(),
+    tipo: text({ enum: ["auditoria", "pesquisa", "peca", "triagem", "validacao"] }).notNull(),
     referenciaId: uuid().notNull(),
     status: text({ enum: ["na_fila", "processando", "concluida", "erro", "cancelada"] }).notNull().default("na_fila"),
     /** 0 = alguém espera o resultado; 1 = segundo plano (triagem pública). */
@@ -680,4 +684,393 @@ export const recomendacoesPeca = pgTable(
     updatedAt: agora().$onUpdate(() => new Date()),
   },
   (t) => [index().on(t.userId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------------------
+// Autos do processo (Causídico 2.0 · M01 Compilador)
+//
+// Os originais ficam no armazenamento de objetos (src/lib/autos/armazenamento.ts),
+// endereçados pelo SHA-256; aqui ficam o manifesto, os recibos e cada página lida
+// com a sua âncora (arquivo, página do PDF, folha dos autos, hash do texto e versão
+// do leitor). Ver ROADMAP-2.0.md.
+// ---------------------------------------------------------------------------
+
+/**
+ * Cada importação é uma versão dos autos: o manifesto da versão N reúne os arquivos
+ * recebidos nas importações 1..N. A importação fica "recebendo" até o envio ser
+ * concluído, e o advogado pode retomar o envio de onde parou.
+ */
+export const autosImportacoes = pgTable(
+  "autos_importacoes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    versao: integer().notNull(),
+    /** Gerada no navegador: reenviar o mesmo formulário devolve a mesma importação. */
+    chave: text().notNull(),
+    /** Total de páginas do índice oficial, quando informado. Denominador da cobertura do recebimento. */
+    paginasEsperadas: integer(),
+    observacao: text(),
+    status: text({ enum: ["recebendo", "processando", "concluida"] }).notNull().default("recebendo"),
+    criadaEm: agora(),
+    fechadaEm: timestamp({ withTimezone: true }),
+    concluidaEm: timestamp({ withTimezone: true }),
+  },
+  (t) => [unique().on(t.processoId, t.versao), unique().on(t.userId, t.chave), index().on(t.processoId, t.criadaEm)],
+);
+
+/**
+ * Arquivo original recebido, um por conteúdo (SHA-256) em cada processo: o mesmo PDF
+ * enviado de novo vira só um recibo de "duplicata exata" e não é lido outra vez.
+ * `paginasLidas` é o ponto de retomada da leitura depois de uma interrupção.
+ */
+export const autosArquivos = pgTable(
+  "autos_arquivos",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    /** Importação que trouxe o arquivo pela primeira vez. */
+    importacaoId: uuid()
+      .notNull()
+      .references(() => autosImportacoes.id, { onDelete: "cascade" }),
+    sha256: text().notNull(),
+    nome: text().notNull(),
+    /** Evento, movimentação ou peça informada pelo advogado ("Evento 41 · Contestação"). */
+    evento: text(),
+    /** Ordem declarada no envio (volumes e peças na ordem dos autos). */
+    ordem: integer().notNull(),
+    tamanho: bigint({ mode: "number" }).notNull(),
+    chaveObjeto: text().notNull(),
+    paginas: integer(),
+    status: text({ enum: ["na_fila", "processando", "concluido", "protegido", "falha"] }).notNull().default("na_fila"),
+    paginasLidas: integer().notNull().default(0),
+    versaoLeitor: text(),
+    tentativas: smallint().notNull().default(0),
+    batimentoEm: timestamp({ withTimezone: true }),
+    erro: text(),
+    /** Possível duplicata de versão: outro arquivo do processo com boa parte das mesmas páginas. */
+    possivelVersaoDe: uuid().references((): AnyPgColumn => autosArquivos.id, { onDelete: "set null" }),
+    /** Percentual das páginas legíveis deste arquivo que também aparecem no outro. */
+    sobreposicao: smallint(),
+    metadados: jsonb().$type<{ titulo?: string; autor?: string; produtor?: string; criadoEm?: string }>().notNull().default({}),
+    criadoEm: agora(),
+    concluidoEm: timestamp({ withTimezone: true }),
+    /**
+     * OCR seletivo, segunda etapa da leitura: só as páginas digitalizadas ou com texto
+     * nativo duvidoso. "indisponivel" quando o motor de OCR não está instalado.
+     */
+    ocrStatus: text({ enum: ["na_fila", "processando", "concluido", "falha", "indisponivel"] }),
+    ocrPaginas: integer().notNull().default(0),
+    ocrFeitas: integer().notNull().default(0),
+    ocrTentativas: smallint().notNull().default(0),
+    ocrBatimentoEm: timestamp({ withTimezone: true }),
+    ocrErro: text(),
+  },
+  (t) => [
+    unique().on(t.processoId, t.sha256),
+    index().on(t.status, t.criadoEm),
+    index().on(t.processoId, t.ordem),
+    index().on(t.ocrStatus, t.criadoEm),
+  ],
+);
+
+/** Recibo de cada envio: o que chegou em qual importação, e se era novo ou repetido. */
+export const autosRecebimentos = pgTable(
+  "autos_recebimentos",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    importacaoId: uuid()
+      .notNull()
+      .references(() => autosImportacoes.id, { onDelete: "cascade" }),
+    arquivoId: uuid()
+      .notNull()
+      .references(() => autosArquivos.id, { onDelete: "cascade" }),
+    nomeEnviado: text().notNull(),
+    evento: text(),
+    resultado: text({ enum: ["novo", "duplicata_exata"] }).notNull(),
+    recebidoEm: agora(),
+  },
+  (t) => [unique().on(t.importacaoId, t.arquivoId), index().on(t.arquivoId)],
+);
+
+/**
+ * Página lida, com âncora física (arquivo + página do PDF) e processual (folha e
+ * identificador do tribunal, quando o carimbo é reconhecido). A confiança na leitura
+ * (estado e qualidade) é registrada separadamente de qualquer avaliação da prova.
+ */
+export const autosPaginas = pgTable(
+  "autos_paginas",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    arquivoId: uuid()
+      .notNull()
+      .references(() => autosArquivos.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Página física no PDF (1, 2, 3…), que pode diferir da folha dos autos. */
+    numero: integer().notNull(),
+    estado: text({ enum: ["legivel", "suspeita", "aguarda_ocr", "vazia", "falha"] }).notNull(),
+    rota: text({ enum: ["nativa", "ocr"] }),
+    caracteres: integer().notNull().default(0),
+    /** Percentual de caracteres plausíveis no texto lido (0 a 100). */
+    qualidade: smallint(),
+    temImagem: boolean().notNull().default(false),
+    largura: integer(),
+    altura: integer(),
+    rotacao: smallint(),
+    /** Folha dos autos pelo carimbo da página ("fls. 401"). */
+    folha: text(),
+    /** Identificador do documento no tribunal pelo carimbo ("Num. 12345678 - Pág. 3", no PJe). */
+    documentoTribunal: text(),
+    texto: text().notNull().default(""),
+    hashTexto: text(),
+    versaoLeitor: text().notNull(),
+    erro: text(),
+    lidaEm: agora(),
+    /** OCR seletivo desta página: na fila, feito ou com falha (vazio quando não precisa). */
+    ocr: text({ enum: ["na_fila", "concluido", "falha"] }),
+    /** Confiança média do OCR na página (0 a 100), quando a leitura vigente é a do OCR. */
+    confianca: smallint(),
+    /** Texto da camada nativa, guardado quando outra leitura passou a valer. */
+    textoNativo: text(),
+    /**
+     * Valores, datas e números lidos de forma diferente por duas leituras do OCR: a
+     * página fica em revisão até alguém conferir no original.
+     */
+    divergencias: jsonb().$type<{ primeira: string[]; segunda: string[] }>(),
+    revisadaPor: uuid().references(() => users.id, { onDelete: "set null" }),
+    revisadaEm: timestamp({ withTimezone: true }),
+    /**
+     * Quando a página passou a ser conhecida (tempo de registro). Não muda: a leitura
+     * vigente pode mudar depois (OCR, revisão), e o histórico fica em autos_leituras.
+     */
+    registradaEm: agora(),
+    /**
+     * Versão do extrator de menções aplicada ao texto vigente. Vazio: nunca extraídas;
+     * "pendente": extraídas por uma versão anterior, à espera da atual.
+     */
+    mencoesVersao: text(),
+    tsv: tsvector()
+      .notNull()
+      .generatedAlwaysAs(sql`to_tsvector('public.pt_unaccent', texto)`),
+  },
+  (t) => [
+    unique().on(t.arquivoId, t.numero),
+    index("autos_paginas_tsv_idx").using("gin", t.tsv),
+    index().on(t.processoId, t.estado),
+    index().on(t.processoId, t.hashTexto),
+    // A varredura das menções roda a cada poucos segundos: só as páginas pendentes entram no índice.
+    index("autos_paginas_mencoes_pendentes_idx").on(t.id).where(sql`mencoes_versao is null or mencoes_versao = 'pendente'`),
+  ],
+);
+
+/**
+ * Histórico das leituras de cada página: cada OCR e cada revisão humana é um evento
+ * próprio, com versão, autor e resultado. A página guarda só a leitura que vale; as
+ * outras ficam aqui para auditoria e comparação.
+ */
+export const autosLeituras = pgTable(
+  "autos_leituras",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    paginaId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => autosPaginas.id, { onDelete: "cascade" }),
+    rota: text({ enum: ["nativa", "ocr", "humana"] }).notNull(),
+    versao: text().notNull(),
+    estado: text({ enum: ["legivel", "suspeita", "aguarda_ocr", "vazia", "falha"] }).notNull(),
+    texto: text().notNull().default(""),
+    confianca: smallint(),
+    /** Se esta leitura passou a valer na página. */
+    vigente: boolean().notNull().default(false),
+    detalhes: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    autorId: uuid().references(() => users.id, { onDelete: "set null" }),
+    criadaEm: agora(),
+  },
+  (t) => [index().on(t.paginaId, t.criadaEm)],
+);
+
+/**
+ * Menções encontradas no texto de cada página: valores, datas, identificadores
+ * (lote, fatura, rubrica), números de processo, documentos do tribunal e citações
+ * de folha ("conforme fls. 14"). São a base das relações entre páginas: duas
+ * páginas com o mesmo valor ou o mesmo lote, ou uma que cita a folha da outra.
+ *
+ * Tempo de registro: a menção vale de `validaDe` até `validaAte`. Quando o texto
+ * vigente da página muda (OCR, revisão), as menções antigas são encerradas, não
+ * apagadas, e a relação pode ser reconstruída em qualquer corte anterior.
+ */
+export const autosMencoes = pgTable(
+  "autos_mencoes",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    paginaId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => autosPaginas.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tipo: text({ enum: ["valor", "data", "identificador", "processo", "documento", "folha"] }).notNull(),
+    /** Forma normalizada, usada para ligar páginas ("6000000" para R$ 60.000,00; "R-17"). */
+    chave: text().notNull(),
+    /** Como aparece no texto. */
+    rotulo: text().notNull(),
+    versao: text().notNull(),
+    validaDe: agora(),
+    validaAte: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index().on(t.paginaId),
+    index("autos_mencoes_vigentes_idx").on(t.processoId, t.tipo, t.chave).where(sql`valida_ate is null`),
+    index().on(t.processoId, t.validaDe),
+  ],
+);
+
+/**
+ * Buscas salvas nos autos, para reproduzir a resposta: o corte (instante do
+ * conhecimento usado), as versões das ferramentas e a impressão digital do
+ * resultado. Refazer a busca no mesmo corte deve dar a mesma impressão digital.
+ */
+export const autosConsultas = pgTable(
+  "autos_consultas",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    consulta: text().notNull(),
+    corte: timestamp({ withTimezone: true }).notNull(),
+    versoes: jsonb().$type<Record<string, string>>().notNull(),
+    resultado: jsonb().$type<unknown[]>().notNull(),
+    impressao: text().notNull(),
+    criadaEm: agora(),
+  },
+  (t) => [index().on(t.processoId, t.criadaEm)],
+);
+
+/*
+ * Etapa 3 do Causídico 2.0 (validação jurídica, p. 83 do estudo): questões
+ * jurídicas sobre os autos, análises conferidas e achados da investigação.
+ */
+
+/** Questão jurídica sobre um processo: a pergunta, o polo que representamos e o rito. */
+export const autosQuestoes = pgTable(
+  "autos_questoes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    pergunta: text().notNull(),
+    polo: text({ enum: ["autor", "reu"] }).notNull(),
+    /** Rito informado ("procedimento comum cível"): define o alcance da tabela de vias. */
+    rito: text().notNull(),
+    /** Ato de que se quer recorrer ou posição processual, quando a pergunta é de cabimento. */
+    ato: text({ enum: ["sentenca", "decisao_interlocutoria", "decisao_monocratica", "acordao", "despacho", "citacao", "nenhum"] })
+      .notNull()
+      .default("nenhum"),
+    criadaEm: agora(),
+  },
+  (t) => [index().on(t.processoId, t.criadaEm), index().on(t.userId, t.criadaEm)],
+);
+
+/**
+ * Uma análise da questão, num corte: o que o modelo respondeu, o que o verificador
+ * determinístico conferiu, os erros materiais classificados por consequência e os
+ * critérios de bloqueio ou abstenção que dispararam. A decisão não vem do modelo.
+ */
+export const autosAnalises = pgTable(
+  "autos_analises",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    questaoId: uuid()
+      .notNull()
+      .references(() => autosQuestoes.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    /** Instante do conhecimento usado (tempo de registro), como na busca da Etapa 2. */
+    corte: timestamp({ withTimezone: true }).notNull(),
+    status: text({ enum: ["na_fila", "processando", "concluida", "erro"] }).notNull().default("na_fila"),
+    /** Etapa em andamento, mostrada na tela enquanto a análise roda. */
+    progresso: text(),
+    erro: text(),
+    decisao: text({ enum: ["respondida", "bloqueada", "abstida"] }),
+    resposta: jsonb().$type<RespostaDaAnalise>(),
+    conferencias: jsonb().$type<AfirmacaoConferida[]>(),
+    erros: jsonb().$type<ErroMaterial[]>(),
+    criterios: jsonb().$type<CriterioAcionado[]>(),
+    escopo: jsonb().$type<EscopoDaAnalise>(),
+    versoes: jsonb().$type<Record<string, string>>().notNull().default({}),
+    /** Impressão digital das páginas usadas, para refazer a análise no mesmo corte. */
+    impressao: text(),
+    modelo: text(),
+    criadaEm: agora(),
+    concluidaEm: timestamp({ withTimezone: true }),
+    duracaoMs: integer(),
+  },
+  (t) => [index().on(t.questaoId, t.criadaEm), index().on(t.processoId, t.criadaEm)],
+);
+
+/**
+ * Achado da investigação proativa (M05): uma hipótese com indício, diligência de
+ * baixo custo e condição de descarte. Quem confirma, refuta ou confirma em parte é
+ * o advogado; a varredura não decide nada e não apaga decisão tomada.
+ */
+export const autosAchados = pgTable(
+  "autos_achados",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    processoId: uuid()
+      .notNull()
+      .references(() => processos.id, { onDelete: "cascade" }),
+    detector: text().notNull(),
+    /** Identidade do sinal no processo: a varredura não cria o mesmo achado duas vezes. */
+    chave: text().notNull(),
+    titulo: text().notNull(),
+    indicio: text().notNull(),
+    diligencia: text().notNull(),
+    descarte: text().notNull(),
+    prioridade: smallint().notNull().default(1),
+    paginas: jsonb().$type<{ paginaId: number; rotulo: string }[]>().notNull().default([]),
+    versao: text().notNull(),
+    estado: text({ enum: ["aberto", "confirmado", "parcial", "refutado"] }).notNull().default("aberto"),
+    justificativa: text(),
+    decididoPor: uuid().references(() => users.id, { onDelete: "set null" }),
+    decididoEm: timestamp({ withTimezone: true }),
+    /** A última varredura ainda viu o sinal nos autos. */
+    sinalAtivo: boolean().notNull().default(true),
+    vistoEm: agora(),
+    criadoEm: agora(),
+  },
+  (t) => [unique().on(t.processoId, t.detector, t.chave), index().on(t.processoId, t.estado, t.prioridade)],
 );

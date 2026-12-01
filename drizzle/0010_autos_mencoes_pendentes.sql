@@ -1,0 +1,1 @@
+CREATE INDEX "autos_paginas_mencoes_pendentes_idx" ON "autos_paginas" USING btree ("id") WHERE mencoes_versao is null or mencoes_versao = 'pendente';

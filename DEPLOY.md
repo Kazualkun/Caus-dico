@@ -87,6 +87,19 @@ Rotina diária (crontab do servidor, 6h de Brasília):
 0 9 * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<dominio>/api/cron/diario > /dev/null
 ```
 
+### Autos do processo (opcional)
+
+O módulo de autos guarda os PDFs originais em disco: só ligue (`AUTOS_HABILITADO=true`, também no build) num servidor com disco persistente, e inclua a pasta dos originais (`CAUSIDICO_OBJETOS`) no backup, junto com o `pg_dump`. A leitura e o OCR ocupam a CPU por segundos a cada página; rode-os num processo trabalhador separado, também como serviço do systemd com `Restart=always`:
+
+```bash
+AUTOS_FILA=false NODE_ENV=production npm start       # site: só recebe os envios
+AUTOS_OCR_PARALELO=4 npm run autos:trabalhar         # trabalhador: leitura nativa e OCR seletivo
+```
+
+O trabalhador usa o mesmo `.env` (banco e pasta dos originais). Cada vaga de OCR ocupa um núcleo; deixe núcleos livres para o site e o banco. Um trabalhador interrompido não perde nada: os arquivos voltam para a fila e continuam do ponto em que pararam. Antes de dimensionar, meça com autos reais: `npm run autos:medir -- --pasta <pdfs> --ocr --amostra 50`.
+
+**Validação jurídica (Etapa 3).** As questões jurídicas sobre os autos entram na fila de IA (tipo `validacao`) e fazem três chamadas ao modelo por análise, com prompts de alguns milhares de tokens (as páginas recuperadas). Precisam do servidor de IA no ar: com GPU, cada análise leva minutos; sem GPU, a leitura do prompt sozinha passa de dez minutos e a análise não termina em tempo útil (medido em 6,4 tokens/s na CPU). Numa máquina sem GPU, `AUTOS_PAGINAS_NO_PROMPT` reduz quantas páginas vão no prompt, ao custo de recall. O trabalhador dos autos (`npm run autos:trabalhar`) cuida só da leitura e do OCR: a fila de IA roda no site (ou onde `IA_FILA` estiver ligado).
+
 ## 4. Nginx
 
 ```nginx
@@ -107,6 +120,21 @@ server {
     proxy_set_header X-Forwarded-Proto https;
     proxy_read_timeout 300s;            # a análise do caso espera até 180 s por uma vaga na IA
     proxy_buffering off;                # streaming das páginas
+  }
+
+  # Envio dos autos: volumes de até 300 MB (AUTOS_TAMANHO_MAXIMO_MB), passados direto ao app,
+  # que grava em disco enquanto calcula o SHA-256. Só se o módulo de autos estiver ligado.
+  location /api/autos/ {
+    client_max_body_size 310m;
+    proxy_request_buffering off;
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
   }
 }
 server { listen 80; server_name <dominio>; return 301 https://$host$request_uri; }

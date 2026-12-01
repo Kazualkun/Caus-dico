@@ -8,6 +8,7 @@ import {
   CalculatorIcon,
   CalendarClockIcon,
   FileTextIcon,
+  FolderOpenIcon,
   LayoutGridIcon,
   LibraryIcon,
   MessageCircleIcon,
@@ -26,6 +27,7 @@ const ITENS = [
   { href: "/painel/pecas", nome: "Peças", icone: ScaleIcon },
   { href: "/painel/pesquisa", nome: "Pesquisa com IA", icone: BookOpenTextIcon },
   { href: "/painel/prazos", nome: "Prazos", icone: CalendarClockIcon },
+  { href: "/painel/autos", nome: "Autos do processo", icone: FolderOpenIcon, autos: true },
   { href: "/painel/acervo", nome: "Acervo de legislação", icone: LibraryIcon },
   { href: "/painel/conta", nome: "Minha conta", icone: UserRoundIcon },
   { href: "/contato", nome: "Fale conosco", icone: MessageCircleIcon },
@@ -33,17 +35,19 @@ const ITENS = [
 
 const ADMIN = { href: "/admin", nome: "Administração", icone: ShieldIcon };
 
-export function AppNav({ estatico = false, equipe = false }: { estatico?: boolean; equipe?: boolean }) {
-  return estatico ? <Lista ativo={null} equipe={equipe} /> : <NavComRotaAtiva equipe={equipe} />;
+/** `autos`: o módulo de autos (Causídico 2.0) está ligado neste ambiente (AUTOS_HABILITADO). */
+export function AppNav({ estatico = false, equipe = false, autos = false }: { estatico?: boolean; equipe?: boolean; autos?: boolean }) {
+  return estatico ? <Lista ativo={null} equipe={equipe} autos={autos} /> : <NavComRotaAtiva equipe={equipe} autos={autos} />;
 }
 
-function NavComRotaAtiva({ equipe }: { equipe: boolean }) {
+function NavComRotaAtiva({ equipe, autos }: { equipe: boolean; autos: boolean }) {
   const pathname = usePathname();
-  return <Lista ativo={pathname} equipe={equipe} />;
+  return <Lista ativo={pathname} equipe={equipe} autos={autos} />;
 }
 
-function Lista({ ativo, equipe }: { ativo: string | null; equipe: boolean }) {
-  const itens = equipe ? [...ITENS, ADMIN] : ITENS;
+function Lista({ ativo, equipe, autos }: { ativo: string | null; equipe: boolean; autos: boolean }) {
+  const modulos = ITENS.filter((i) => autos || !("autos" in i));
+  const itens = equipe ? [...modulos, ADMIN] : modulos;
   const nav = useRef<HTMLElement>(null);
   // No celular a lista rola na horizontal: traz a aba atual para a vista.
   useEffect(() => {

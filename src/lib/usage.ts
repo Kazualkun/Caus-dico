@@ -6,12 +6,17 @@ import { PLANS, RECURSO_LABEL, type PlanId, type Recurso } from "@/lib/plans";
 
 type TipoTarefa = (typeof tarefasIa.$inferSelect)["tipo"];
 
-/** Recurso do plano consumido por cada tipo de tarefa (a triagem não consome). Pesquisas e peças dividem o mesmo limite. */
+/**
+ * Recurso do plano consumido por cada tipo de tarefa (a triagem não consome).
+ * Pesquisas e peças dividem o mesmo limite; a validação jurídica dos autos
+ * (Etapa 3) consome o mesmo limite das auditorias, por ser análise de IA.
+ */
 export const RECURSO_DA_TAREFA: Record<TipoTarefa, Recurso | null> = {
   auditoria: "analises",
   pesquisa: "pesquisas",
   peca: "pesquisas",
   triagem: null,
+  validacao: "analises",
 };
 
 /** Início do mês corrente no fuso de Brasília (UTC-3 o ano todo desde 2019). */
