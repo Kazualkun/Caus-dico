@@ -26,6 +26,7 @@
     "autos:sintetico": "tsx scripts/autos/sintetico.mts",
     "autos:medir": "tsx --conditions=react-server scripts/autos/medir.mts",
     "autos:avaliar": "tsx --conditions=react-server scripts/autos/avaliar.mts",
+    "autos:capacidade": "tsx --conditions=react-server scripts/autos/capacidade.mts",
     "usuario:papel": "tsx scripts/usuarios.mts papel",
     "usuario:equipe": "tsx scripts/usuarios.mts equipe",
     "usuario:teste": "tsx scripts/contas-teste.mts",

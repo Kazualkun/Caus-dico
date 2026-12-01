@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { andamentoDoRoteiro, CONTESTACAO, NOMES_TIPO_EXIGENCIA, ROTEIROS, sugerirMaterial } from "../../src/lib/autos/rito";
-import { duracaoCurta, latenciaDeRevisao, mediana, percentil } from "../../src/lib/autos/medidas";
+import { custoDoDossie, duracaoCurta, latenciaDeRevisao, mediana, percentil } from "../../src/lib/autos/medidas";
 
 /*
  * Roteiro do rito e medidas do caso (Causídico 2.0 · Etapa 4, operação
@@ -139,6 +139,21 @@ test.describe("medidas do caso", () => {
 
   test("análise sem instante de conclusão fica de fora da conta", () => {
     expect(latenciaDeRevisao([null], [new Date()])).toEqual({ amostras: [], semRevisao: 0 });
+  });
+
+  test("custo do dossiê: a hora de placa e o token são a mesma coisa cobrada de dois jeitos", () => {
+    const precos = { cpuHora: 0.6, gpuHora: 4.5, porMilhaoTokens: 0, moeda: "R$" };
+    // Uma hora de leitura na CPU e meia hora de modelo na placa.
+    const c = custoDoDossie({ cpuSegundos: 3600, gpuSegundos: 1800, tokens: 0 }, precos);
+    expect(c.cpu).toBeCloseTo(0.6, 6);
+    expect(c.gpu).toBeCloseTo(2.25, 6);
+    expect(c.total).toBeCloseTo(2.85, 6);
+    // Com preço por token, o total usa o maior dos dois, que é a conta conservadora.
+    const porToken = custoDoDossie({ cpuSegundos: 0, gpuSegundos: 1800, tokens: 1_000_000 }, { ...precos, porMilhaoTokens: 10 });
+    expect(porToken.tokens).toBeCloseTo(10, 6);
+    expect(porToken.total).toBeCloseTo(10, 6);
+    // Sem preços, o custo é zero, nunca um palpite.
+    expect(custoDoDossie({ cpuSegundos: 7200, gpuSegundos: 7200, tokens: 9e6 }, { cpuHora: 0, gpuHora: 0, porMilhaoTokens: 0, moeda: "R$" }).total).toBe(0);
   });
 
   test("duração para a tela", () => {

@@ -8,7 +8,7 @@ Acompanha a implantação do *Causídico 2.0 — Estudo técnico e arquitetura d
 | 2 · Gêmeo e recuperação | Versões, cortes históricos, grafo, busca lexical e híbrida, acesso por processo, reprocessamento | Reproduzir resposta em corte anterior e recuperar evidência distante sem ultrapassar permissões | **Concluída no caso sintético**, sem a lista semântica (pendências abaixo) |
 | 3 · Validação jurídica | Fonte, data, cabimento, ônus; investigação, julgador simulado, auditor | Erros materiais classificados por consequência; critérios de bloqueio e abstenção | **Concluída no caso sintético** na parte conferível; as três passagens do modelo pedem GPU (pendências abaixo) |
 | 4 · Operação assistida | Fluxo completo num rito (piloto: contestação cível contratual, TJSP) | Tempo ativo e qualidade contra a rotina convencional | **Em andamento**: o roteiro do rito e o instrumento de medida existem; a comparação depende de GPU e de advogados avaliando |
-| 5 · Escala progressiva | Autos longos e multimodais, paralelismo, cargas separadas | p95, falhas, custo de reprocessamento e por dossiê revisado | Não iniciada |
+| 5 · Escala progressiva | Autos longos e multimodais, paralelismo, cargas separadas | p95, falhas, custo de reprocessamento e por dossiê revisado | **Em andamento**: o instrumento que extrai esses números existe; medir pede a GPU contratada e autos longos |
 
 ## Etapa 1 · o que já existe
 
@@ -139,9 +139,38 @@ Operação assistida (p. 83), no rito do piloto do estudo: **contestação cíve
 4. **Outros ritos**: só a contestação cível do procedimento comum está escrita. Juizado, trabalhista e penal precisam de roteiro próprio, como a tabela de vias da Etapa 3.
 5. **Fatos da inicial item a item**: a impugnação específica (art. 341) é a exigência que mais depende de leitura humana hoje, porque listar os fatos alegados na inicial exige as proposições do M02.
 
-## Etapa 5 · próximo passo
+## Etapa 5 · o que já existe
 
-Escala progressiva (p. 83): autos longos e multimodais, mais paralelismo e cargas concorrentes separadas. A evidência para avançar: dimensionar capacidade com p95, taxa de falhas, custo de reprocessamento, duração da fila e custo por dossiê revisado. A leitura já foi medida em 14.000 páginas (Etapas 1 e 2); o que falta medir é a validação jurídica em escala, com a GPU contratada, e o custo por dossiê.
+Escala progressiva (p. 83). A evidência que a etapa pede é um conjunto de números — p95, taxa de falhas, custo de reprocessamento, duração da fila e custo por dossiê revisado — e sem o instrumento que os extrai a medição não acontece nem com a GPU contratada. O instrumento é o que está pronto.
+
+- **Relatório de capacidade** (`src/lib/autos/capacidade.ts`, `npm run autos:capacidade`): tira do banco, numa janela de dias e opcionalmente de uma conta só, a leitura (arquivos, páginas, páginas por segundo, segundos por página p50 e p95, falhas e arquivos protegidos), o OCR (páginas, segundos por página p50 e p95, falhas, indisponibilidade, páginas em revisão sem conferência), a fila de IA (espera e duração p50 e p95, taxa de erro, tarefas retomadas depois de abandono), a validação jurídica (análises por decisão e duração p50 e p95), o reprocessamento (versões, páginas relidas contra o manifesto e a fração relida p50), o uso do modelo (chamadas, tokens, tempo) e os dossiês (com autos, com análise, revisados).
+- **Custo modelado** (`src/lib/autos/medidas.ts`): as horas vêm do banco e os preços de quem roda o relatório (`--cpu-hora`, `--gpu-hora`, `--por-milhao`). Hora de placa e preço por token são duas formas de cobrar a mesma coisa, então o total soma a CPU com **a maior das duas**, que é a conta conservadora. Sem preços informados o custo sai zero, nunca um palpite. O **custo por dossiê revisado** divide o total pelos dossiês que tiveram análise concluída *e* decisão humana: dossiê sem revisão não entra no denominador.
+- **O que o instrumento não inventa**: o tempo por página não é gravado (só por arquivo), então o p95 por página continua vindo de `npm run autos:medir`, que mede fora do banco, e o relatório diz isso na saída. O instante em que a leitura de um arquivo começou também não é gravado, então o que aparece é o tempo do envio até a leitura concluída — que é o que o advogado sente — e não espera na fila. A fila de IA guarda os três instantes (pedido, início, fim), então ali espera e duração são medidas de verdade.
+
+### Medições da Etapa 5 (01/12/2026, banco de teste desta máquina)
+
+O relatório roda e os números fecham com o que as etapas anteriores mediram; a janela é pequena porque o banco só tem o caso sintético e as execuções de teste.
+
+| O que | Resultado |
+|---|---|
+| Leitura, 7 dias | 4 arquivos, 53 páginas, 7,2 páginas/s; 0,125 s por página (p50) e 0,22 s (p95), por arquivo |
+| OCR, 7 dias | 3 arquivos, 10 páginas; 4,5 s por página (p50) e 7,6 s (p95), por arquivo; 2 páginas em revisão sem conferência |
+| Fila de IA, 7 dias | 10 tarefas, 1 retomada depois de abandono; a taxa de erro de 100% é das tarefas criadas nos testes com o servidor de IA fora do ar |
+| Reprocessamento | 1 versão concluída, 53 de 53 páginas lidas (primeira versão lê tudo, como esperado) |
+| Custo modelado a R$ 0,60/h de CPU e R$ 4,50/h de placa | R$ 4,04 de modelo (54 min de chamadas, as medições interrompidas da Etapa 3). Custo por dossiê revisado: sem denominador ainda, porque nenhum dossiê teve análise concluída **e** decisão humana |
+| Contas puras do custo | Incluídas nos 22 testes de `tests/e2e/autos-rito.spec.ts` |
+
+### Pendências da Etapa 5
+
+1. **Medir com a GPU contratada**: as duas colunas que faltam no relatório são a duração real das análises e o custo por dossiê revisado com preço de verdade. É a mesma máquina que destrava as Etapas 3 e 4.
+2. **Autos longos de verdade**: a leitura foi medida em 14.000 páginas sintéticas (Etapas 1 e 2), mas a **validação jurídica em escala** nunca rodou — quantas análises por hora uma placa aguenta, e o que acontece com a fila quando várias pessoas pedem ao mesmo tempo.
+3. **Autos multimodais** (áudio e vídeo em grande escala) são questão aberta no próprio estudo (p. 84), não requisito desta etapa. Hoje o módulo aceita PDF e recusa o resto no envio, com mensagem. Antes de aceitar mídia, decidir transcrição, retenção e custo.
+4. **Cargas concorrentes separadas**: o trabalhador dos autos já sai do servidor web (`AUTOS_FILA=false`) e o OCR tem vagas próprias, mas falta medir o efeito de uma ingestão grande sobre quem está usando a tela, e eventualmente limitar ingestões simultâneas por conta.
+5. **Alertar antes de doer**: com o relatório pronto, o passo natural é um teto declarado por servidor (páginas por hora, análises por hora) e um aviso quando a fila passa dele.
+
+## Depois das cinco etapas
+
+As etapas são a sequência de validação, não o produto. O que mais trava o resto é o **M02 (compreensão documental)**: sem proposições e datas tipadas por documento não há tempo de validade (Etapa 2), nem ônus por elemento da questão (Etapa 3), nem a lista dos fatos da inicial item a item (Etapa 4), nem os detectores de cronologia do M05. Depois dele vêm a Arena completa (M06–M08) e o planejamento com opções comparáveis (M09). O piloto do estudo — contestação cível contratual no TJSP, com advogados avaliando às cegas — é o que fecha as Etapas 4 e 5 ao mesmo tempo.
 
 ## Decisões que não são técnicas
 

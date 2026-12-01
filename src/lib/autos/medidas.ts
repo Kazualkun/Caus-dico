@@ -57,3 +57,37 @@ export function duracaoCurta(ms: number | null): string {
   const dias = Math.floor(horas / 24);
   return `${dias} d${horas % 24 ? ` ${horas % 24} h` : ""}`;
 }
+
+// ---------------------------------------------------------------------------
+// Custo (Causídico 2.0 · Etapa 5: "custo por dossiê revisado")
+// ---------------------------------------------------------------------------
+
+/**
+ * Preços de quem roda o relatório, não do sistema. `porMilhaoTokens` serve para
+ * modelo cobrado por token; `gpuHora`, para placa alugada por hora. Os dois são
+ * mostrados lado a lado, porque a escolha muda o custo por dossiê.
+ */
+export type Precos = {
+  /** Preço da hora de CPU do servidor (leitura e OCR). */
+  cpuHora: number;
+  /** Preço da hora da placa que serve o modelo. */
+  gpuHora: number;
+  /** Preço por milhão de tokens, se o modelo for cobrado assim. */
+  porMilhaoTokens: number;
+  /** Moeda, só para o relatório. */
+  moeda: string;
+};
+
+export const PRECOS_PADRAO: Precos = { cpuHora: 0, gpuHora: 0, porMilhaoTokens: 0, moeda: "R$" };
+
+/**
+ * Custo modelado de um conjunto de dossiês: as horas vêm do banco e os preços de
+ * fora. `gpu` e `tokens` são duas formas de cobrar a mesma coisa (hora de placa
+ * ou token), então `total` usa a maior das duas, que é a conta conservadora.
+ */
+export function custoDoDossie(uso: { cpuSegundos: number; gpuSegundos: number; tokens: number }, precos: Precos) {
+  const cpu = (uso.cpuSegundos / 3600) * precos.cpuHora;
+  const gpu = (uso.gpuSegundos / 3600) * precos.gpuHora;
+  const tokens = (uso.tokens / 1_000_000) * precos.porMilhaoTokens;
+  return { cpu, gpu, tokens, total: cpu + Math.max(gpu, tokens) };
+}

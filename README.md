@@ -83,7 +83,7 @@ Em **Administração → Curadoria do acervo** a equipe inclui normas (ex.: publ
 
 O assinante vê na página de cada norma de onde veio o texto e se (e como) foi conferido. A conferência automática depende de a fonte oficial responder: o Planalto, por exemplo, recusa acesso automatizado de alguns servidores, e aí a conferência fica para a revisão manual.
 
-## Autos do processo (Causídico 2.0 · Etapas 1 a 4)
+## Autos do processo (Causídico 2.0 · Etapas 1 a 5)
 
 O **compilador dos autos**, o **gêmeo com cortes no tempo**, a **validação jurídica** e o **roteiro do rito** do estudo técnico do Causídico 2.0. Plano, medições e o que falta em [ROADMAP-2.0.md](ROADMAP-2.0.md).
 
@@ -112,6 +112,8 @@ npm run autos:medir -- --pasta C:\caminho\pdfs --ocr --amostra 50   # PDFs reais
 npm run autos:trabalhar                         # processo trabalhador da leitura e do OCR (com AUTOS_FILA=false no site)
 npm run autos:avaliar                           # gabarito jurídico das 8 questões, sem IA (confere a classificação dos erros)
 npm run autos:avaliar -- --modelo               # o mesmo com o modelo de verdade (precisa de npm run ia:iniciar; GPU recomendada)
+npm run autos:capacidade                        # p95, falhas, fila, reprocessamento e custo por dossiê, do que está no banco
+npm run autos:capacidade -- --dias 7 --gpu-hora 4,50 --cpu-hora 0,60
 ```
 
 ## Rotina diária
@@ -176,7 +178,7 @@ A empresa ainda não foi aberta: em `src/lib/legal.ts`, os dados que não existe
    │  └─ api/                       auth, webhook do Asaas, cron diário, PDF, DOCX, exportação de dados
    ├─ lib/
    │  ├─ acervo/                    espelho Git, parser, gravação, busca, fontes oficiais
-│  ├─ autos/                     armazenamento dos originais, leitor de PDF, OCR seletivo, classificação das páginas, fila de leitura e OCR, menções e histórico, busca híbrida, validação jurídica (regras do CPC, verificador determinístico, critérios de bloqueio e abstenção, investigação), roteiro do rito e medidas do caso, consultas do dossiê
+│  ├─ autos/                     armazenamento dos originais, leitor de PDF, OCR seletivo, classificação das páginas, fila de leitura e OCR, menções e histórico, busca híbrida, validação jurídica (regras do CPC, verificador determinístico, critérios de bloqueio e abstenção, investigação), roteiro do rito, medidas do caso e relatório de capacidade, consultas do dossiê
    │  ├─ ai/                        cliente Ollama, equipe de auditoria, pesquisa, análise do caso, explicações
    │  ├─ billing/                   Asaas, webhook, arrependimento
    │  ├─ pricing/                   motor de honorários e proposta

@@ -31,6 +31,10 @@ Mesma mistura de pedidos; os advogados entram ao longo de 1 minuto (100) ou 2 mi
 
 Os perfis da nuvem são estimativas para o vLLM a partir da banda de memória de cada placa e de testes publicados com modelos de 8B (`scripts/carga/perfis.mts`). Os testes com GPU emulada confirmam que o sistema se comporta como a simulação prevê para esses perfis (tabela abaixo); o que falta confirmar é a velocidade real de cada placa, com `vllm bench serve` na máquina contratada.
 
+## Capacidade medida do que já rodou
+
+`npm run autos:capacidade` tira do banco, numa janela de dias, os números que a Etapa 5 do Causídico 2.0 pede: páginas por segundo e segundos por página na leitura (p50 e p95), o mesmo para o OCR, espera e duração na fila de IA com a taxa de erro, análises por decisão, fração relida por versão dos autos, tokens e tempo de modelo, e o custo por dossiê revisado com os preços que você informar (`--cpu-hora`, `--gpu-hora`, `--por-milhao`). O tempo por página não é gravado no banco, só por arquivo: o p95 por página continua vindo de `npm run autos:medir`.
+
 ## Sistema inteiro com GPU emulada (100 advogados)
 
 Site, banco e fila de verdade, no build de produção deste computador (i7-9700K, 8 núcleos, 16 GB), com `DATABASE_POOL_MAX=20`. O gerador de carga e o emulador rodaram na mesma máquina.
