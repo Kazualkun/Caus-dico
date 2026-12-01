@@ -15,7 +15,7 @@ Pergunta: como o Causídico se sai com **100 advogados usando ao mesmo tempo e p
 2. **Sistema inteiro com GPU emulada.** O mesmo teste, com o site, o banco e a fila de verdade, mas a IA respondida por um emulador (`scripts/carga/emulador-gpu.mts`). Ele fala o protocolo do Ollama, devolve JSON válido para o formato pedido e demora o que a GPU do perfil levaria, considerando quantas tarefas ela gera ao mesmo tempo. Serve para ver se site, banco e fila aguentam 100 pessoas com todas as tarefas terminando.
 3. **Simulação da fila por servidor** (`scripts/carga/simular-fila.mts`). Usa as mesmas regras do sistema (vagas, reserva para a análise do caso, uma chamada por vez em cada tarefa, desistência em 180 s) e o tamanho de cada chamada medido nas tarefas reais.
 
-O tamanho das chamadas veio da tabela `ai_usage`, com 9 auditorias, 6 pesquisas, 4 análises do caso e 4 triagens reais. Uma auditoria faz 4 chamadas e gera ~6 mil tokens; a pesquisa e a peça fazem 2 (~1.300 tokens); a análise do caso faz 1 (~340 tokens). O modelo usa só 544 MB de memória de contexto para 32 mil tokens (arquitetura híbrida), então uma placa de 24 GB ou mais comporta dezenas de tarefas simultâneas. O limite passa a ser o cálculo, não a memória.
+O tamanho das chamadas veio da tabela `ai_usage`, com 9 auditorias, 6 pesquisas, 4 análises do caso e 4 triagens reais. Uma auditoria faz 4 chamadas e gera ~6 mil tokens; a pesquisa e a peça fazem 2 (~1.300 tokens); a análise do caso faz 1 (~340 tokens). O modelo usa só 544 MB de memória de contexto para 32 mil tokens (arquitetura híbrida), então uma placa de 24 GB ou mais comporta dezenas de tarefas simultâneas. O limite passa a ser o cálculo, não a memória. A validação jurídica dos autos (Etapa 3 do Causídico 2.0) é a tarefa mais pesada: três chamadas por análise, com prompt de 4 a 7 mil tokens (as páginas dos autos recuperadas), ainda sem medição em carga — numa máquina sem GPU, a leitura do prompt sozinha anda a 6,4 tokens/s e a análise não termina em tempo útil.
 
 ## Simulação por servidor
 
@@ -30,6 +30,10 @@ Mesma mistura de pedidos; os advogados entram ao longo de 1 minuto (100) ou 2 mi
 | Hetzner GEX131 | RTX PRO 6000 Blackwell 96 GB (vLLM) | 2 min | 4 s | 1 min | 4 min | 7 min | 4.908 | 1.963 |
 
 Os perfis da nuvem são estimativas para o vLLM a partir da banda de memória de cada placa e de testes publicados com modelos de 8B (`scripts/carga/perfis.mts`). Os testes com GPU emulada confirmam que o sistema se comporta como a simulação prevê para esses perfis (tabela abaixo); o que falta confirmar é a velocidade real de cada placa, com `vllm bench serve` na máquina contratada.
+
+## Capacidade medida do que já rodou
+
+`npm run autos:capacidade` tira do banco, numa janela de dias, os números que a Etapa 5 do Causídico 2.0 pede: páginas por segundo e segundos por página na leitura (p50 e p95), o mesmo para o OCR, espera e duração na fila de IA com a taxa de erro, análises por decisão, fração relida por versão dos autos, tokens e tempo de modelo, e o custo por dossiê revisado com os preços que você informar (`--cpu-hora`, `--gpu-hora`, `--por-milhao`). O tempo por página não é gravado no banco, só por arquivo: o p95 por página continua vindo de `npm run autos:medir`.
 
 ## Sistema inteiro com GPU emulada (100 advogados)
 

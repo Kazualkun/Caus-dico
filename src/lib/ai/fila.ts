@@ -1,8 +1,8 @@
 import "server-only";
 import { and, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, pool, type Db } from "@/db";
-import { contracts, recomendacoesPeca, searchHistory, tarefasIa, triagens } from "@/db/schema";
-import { processarContrato, processarPeca, processarPesquisa, processarTriagem } from "@/lib/jobs";
+import { autosAnalises, contracts, recomendacoesPeca, searchHistory, tarefasIa, triagens } from "@/db/schema";
+import { processarContrato, processarPeca, processarPesquisa, processarTriagem, processarValidacao } from "@/lib/jobs";
 import { contarUso, mensagemDeLimite, RECURSO_DA_TAREFA } from "@/lib/usage";
 import { PLANS, type PlanId } from "@/lib/plans";
 
@@ -40,13 +40,14 @@ const MAX_TENTATIVAS = 3;
 const VARREDURA_MS = 5_000;
 
 /** Duração típica de cada tarefa (segundos), usada na previsão enquanto não há histórico. */
-const DURACAO_PADRAO: Record<TipoTarefa, number> = { auditoria: 420, pesquisa: 150, peca: 150, triagem: 30 };
+const DURACAO_PADRAO: Record<TipoTarefa, number> = { auditoria: 420, pesquisa: 150, peca: 150, triagem: 30, validacao: 600 };
 
 const PROCESSADORES: Record<TipoTarefa, (id: string) => Promise<"concluido" | "erro" | "ausente">> = {
   auditoria: processarContrato,
   pesquisa: processarPesquisa,
   peca: processarPeca,
   triagem: processarTriagem,
+  validacao: processarValidacao,
 };
 
 // ---------------------------------------------------------------------------
@@ -213,13 +214,16 @@ async function recuperarAbandonadas() {
         returning tipo, referencia_id as "referenciaId", status`,
       [MAX_TENTATIVAS, ABANDONO_SEGUNDOS],
     );
+    const interrompida = "A análise foi interrompida. Tente novamente; ela não conta no seu limite.";
     for (const r of rows) {
       if (r.status !== "erro") continue;
+      // A validação dos autos tem nomes próprios nas colunas de etapa e de erro.
+      if (r.tipo === "validacao") {
+        await db.update(autosAnalises).set({ status: "erro", erro: interrompida, progresso: null }).where(eq(autosAnalises.id, r.referenciaId));
+        continue;
+      }
       const tabela = TABELA_DO_TIPO[r.tipo];
-      await db
-        .update(tabela)
-        .set({ status: "erro", error: "A análise foi interrompida. Tente novamente; ela não conta no seu limite." })
-        .where(eq(tabela.id, r.referenciaId));
+      await db.update(tabela).set({ status: "erro", error: interrompida }).where(eq(tabela.id, r.referenciaId));
     }
     if (rows.length) console.warn(`[fila] ${rows.length} tarefa(s) abandonada(s) recuperada(s)`);
   } catch (e) {

@@ -18,7 +18,7 @@ export const maxDuration = 300;
 
 const numero = new Intl.NumberFormat("pt-BR");
 
-const ROTULO_TIPO = { auditoria: "Auditoria", pesquisa: "Pesquisa", peca: "Peça", triagem: "Triagem" } as const;
+const ROTULO_TIPO = { auditoria: "Auditoria", pesquisa: "Pesquisa", peca: "Peça", triagem: "Triagem", validacao: "Validação dos autos" } as const;
 
 /** "3 min", "1 h 20 min": tempo de espera ou de processamento. */
 function duracao(seg: number | null) {
@@ -57,13 +57,14 @@ async function Tarefas() {
     select t.tipo, t.referencia_id as "referenciaId", t.status, t.erro, u.email, t.user_id as "userId", t.criada_em as "criadaEm",
            extract(epoch from coalesce(t.iniciada_em, now()) - t.criada_em)::float as "esperaSeg",
            extract(epoch from coalesce(t.concluida_em, now()) - t.iniciada_em)::float as "duracaoSeg",
-           coalesce(c.status, s.status, p.status, g.status)::text = 'erro' as "itemErro"
+           coalesce(c.status, s.status, p.status, g.status, v.status)::text = 'erro' as "itemErro"
       from tarefas_ia t
       left join users u on u.id = t.user_id
       left join contracts c on t.tipo = 'auditoria' and c.id = t.referencia_id
       left join search_history s on t.tipo = 'pesquisa' and s.id = t.referencia_id
       left join recomendacoes_peca p on t.tipo = 'peca' and p.id = t.referencia_id
       left join triagens g on t.tipo = 'triagem' and g.id = t.referencia_id
+      left join autos_analises v on t.tipo = 'validacao' and v.id = t.referencia_id
      where t.status in ('na_fila', 'processando')
         or (t.status = 'erro' and t.concluida_em > now() - interval '7 days')
      order by (t.status = 'processando') desc, (t.status = 'na_fila') desc, t.criada_em

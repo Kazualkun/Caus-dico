@@ -50,6 +50,48 @@
       "when": 1793668363829,
       "tag": "0006_indice_apelido",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796064297967,
+      "tag": "0007_autos_compilador",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796068009493,
+      "tag": "0008_autos_ocr",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796071368939,
+      "tag": "0009_autos_cortes_relacoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796124406227,
+      "tag": "0010_autos_mencoes_pendentes",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796126458051,
+      "tag": "0011_autos_validacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796131958100,
+      "tag": "0012_autos_rito",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DocumentoLegal, TabelaDoc } from "@/components/documento-legal";
 import { ContatoAtendimento, ContatoPrivacidade } from "@/components/site-chrome";
-import { DATA_DOCUMENTOS, EMPRESA, EXIBIR, VERSAO_PRIVACIDADE } from "@/lib/legal";
+import { DATA_PRIVACIDADE, EMPRESA, EXIBIR, VERSAO_PRIVACIDADE } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Política de Privacidade",
@@ -14,6 +14,7 @@ const INDICE = [
   { id: "controlador", titulo: "Quem é o responsável" },
   { id: "dados", titulo: "Dados, finalidades e bases legais" },
   { id: "terceiros", titulo: "Dados de terceiros que você insere" },
+  { id: "autos", titulo: "Autos de processos" },
   { id: "ia", titulo: "Inteligência artificial" },
   { id: "compartilhamento", titulo: "Com quem compartilhamos" },
   { id: "transferencia", titulo: "Transferência internacional" },
@@ -24,11 +25,12 @@ const INDICE = [
   { id: "menores", titulo: "Menores de idade" },
   { id: "alteracoes", titulo: "Alterações" },
   { id: "contato", titulo: "Como falar conosco" },
+  { id: "versoes", titulo: "Versões desta Política" },
 ];
 
 export default function PrivacidadePage() {
   return (
-    <DocumentoLegal titulo="Política de Privacidade" atualizadoEm={DATA_DOCUMENTOS} versao={VERSAO_PRIVACIDADE} indice={INDICE}>
+    <DocumentoLegal titulo="Política de Privacidade" atualizadoEm={DATA_PRIVACIDADE} versao={VERSAO_PRIVACIDADE} indice={INDICE}>
       <p>
         Esta Política explica como <strong>{EXIBIR.razaoSocial}</strong> (&ldquo;{EMPRESA.nomeFantasia}&rdquo;,
         &ldquo;nós&rdquo;), CNPJ {EXIBIR.cnpj}, {EXIBIR.endereco}, trata os dados
@@ -39,8 +41,12 @@ export default function PrivacidadePage() {
       <h2 id="resumo">Resumo</h2>
       <ul>
         <li>
-          Tratamos os dados da sua conta, da sua assinatura e o conteúdo que você envia (contratos, pesquisas e propostas)
-          para prestar o serviço que você contratou.
+          Tratamos os dados da sua conta, da sua assinatura e o conteúdo que você envia (contratos, pesquisas, propostas e
+          autos de processos) para prestar o serviço que você contratou.
+        </li>
+        <li>
+          Os autos de processos que você envia ficam guardados como foram recebidos, junto com o texto lido de cada página,
+          para que cada trecho possa ser reaberto no original. Saem quando você exclui os autos, o processo ou a conta.
         </li>
         <li>
           As tarefas de inteligência artificial rodam num modelo executado na nossa própria infraestrutura: o conteúdo não é
@@ -97,6 +103,12 @@ export default function PrivacidadePage() {
             "Contratos enviados (texto, PDF ou DOCX), perguntas e fatos das pesquisas e das recomendações de peça, dados das propostas (cliente, caso, valores), processos e prazos, e o resumo ou arquivo do caso enviado para análise na calculadora (este último não é guardado)",
             "Prestar o serviço: auditar, pesquisar, recomendar, calcular e organizar",
             "Execução de contrato (art. 7º, V)",
+          ],
+          [
+            "Você envia os autos de um processo",
+            "Os arquivos PDF dos autos, guardados sem alteração; nome do arquivo e evento ou peça informados; impressão digital (SHA-256) de cada arquivo; texto lido de cada página, pela camada de texto do PDF ou por reconhecimento óptico de caracteres (OCR); folha e identificadores do tribunal impressos na página; recibos de envio (data e hora); total de páginas do índice, se informado",
+            "Montar o inventário dos autos, mostrar o que foi recebido e lido, permitir a busca e reabrir no original a página exata de cada trecho",
+            "Execução de contrato (art. 7º, V). Quanto aos dados de terceiros contidos nos autos, veja a seção 4",
           ],
           [
             "Você usa o CRM e o link de triagem",
@@ -166,10 +178,57 @@ export default function PrivacidadePage() {
         sejam indispensáveis.
       </p>
 
-      <h2 id="ia">4. Inteligência artificial</h2>
+      <h2 id="autos">4. Autos de processos</h2>
       <p>
-        A auditoria de contratos, a pesquisa jurídica, a análise do caso na calculadora, a carta-proposta de honorários e a
-        explicação de normas usam um modelo de inteligência artificial de código aberto executado na infraestrutura do{" "}
+        Os autos que você envia em <strong>Autos do processo</strong> contêm, em regra, dados pessoais de terceiros: partes,
+        testemunhas, advogados, peritos e servidores. Podem conter também dados pessoais sensíveis (por exemplo, de saúde)
+        e dados sobre processos criminais, e alguns processos tramitam em segredo de justiça (Código de Processo Civil, art.
+        189). Em relação a esses dados, <strong>você (ou o seu escritório) é o controlador</strong> e o {EMPRESA.nomeFantasia}{" "}
+        é o <strong>operador</strong>.
+      </p>
+      <ul>
+        <li>
+          Envie apenas autos a que você tem acesso legítimo, como advogado constituído, parte ou com autorização, e que sejam
+          necessários ao seu trabalho. A base legal costuma ser o exercício regular de direitos em processo judicial (LGPD,
+          arts. 7º, VI, e 11, II, &ldquo;d&rdquo;), mas cabe a você avaliá-la em cada caso. Nos processos em segredo de justiça,
+          observe as restrições de acesso do próprio processo.
+        </li>
+        <li>
+          Guardamos o arquivo original sem alteração e, separadamente, o que foi lido dele (texto de cada página, estado da
+          leitura e versão do leitor). O original é necessário para conferir cada trecho na página exata; os textos lidos
+          são derivados e seguem as mesmas regras de acesso e exclusão do original.
+        </li>
+        <li>
+          Tratamos os autos apenas para executar as funções que você aciona (inventário, leitura, busca e abertura do
+          original). Não os usamos para outra finalidade, não os compartilhamos e não os usamos para treinar modelos.
+        </li>
+        <li>
+          A leitura do texto, inclusive o reconhecimento óptico de caracteres (OCR) das páginas digitalizadas, é feita por
+          programas executados no servidor do {EMPRESA.nomeFantasia}, sem envio a serviços externos.
+        </li>
+        <li>
+          <strong>Quando você faz uma questão jurídica sobre os autos</strong>, o texto das páginas que a busca recupera
+          para aquela pergunta é enviado ao modelo de inteligência artificial executado na infraestrutura do{" "}
+          {EMPRESA.nomeFantasia}, nunca a provedores externos de IA. Vão só as páginas daquele processo, e nada é usado para
+          treinar modelos. Ficam salvas na sua conta a pergunta, a resposta com as páginas citadas, a conferência de cada
+          afirmação e os sinais que a investigação dos autos levantou; você pode excluí-los quando quiser, e eles saem com
+          o processo, com os autos ou com a conta.
+        </li>
+        <li>
+          Os arquivos ficam separados por conta e por processo. Só a sua conta acessa os autos que você enviou; a equipe do{" "}
+          {EMPRESA.nomeFantasia} não tem tela para ver o conteúdo deles.
+        </li>
+        <li>
+          Você pode excluir os autos de um processo a qualquer momento (o processo e os prazos continuam). Excluir o processo
+          ou a conta também apaga os autos, inclusive os arquivos originais.
+        </li>
+      </ul>
+
+      <h2 id="ia">5. Inteligência artificial</h2>
+      <p>
+        A auditoria de contratos, a pesquisa jurídica, a análise do caso na calculadora, a carta-proposta de honorários, a
+        explicação de normas e as questões jurídicas sobre os autos usam um modelo de inteligência artificial de código
+        aberto executado na infraestrutura do{" "}
         {EMPRESA.nomeFantasia}. O texto necessário para cada tarefa não é enviado a provedores externos de IA nem sai do
         Brasil por causa dela. A resposta da auditoria, da pesquisa e da carta fica salva na sua conta.
       </p>
@@ -188,7 +247,7 @@ export default function PrivacidadePage() {
         </li>
       </ul>
 
-      <h2 id="compartilhamento">5. Com quem compartilhamos</h2>
+      <h2 id="compartilhamento">6. Com quem compartilhamos</h2>
       <p>Não vendemos dados pessoais. Compartilhamos só o necessário com:</p>
       <ul>
         <li>
@@ -211,18 +270,18 @@ export default function PrivacidadePage() {
       </ul>
       <p>
         Na nossa equipe, o acesso é limitado por função. O suporte vê os dados da conta, da assinatura e a lista de tarefas
-        (título e situação), mas não o conteúdo de contratos e pesquisas. Ações administrativas ficam registradas
+        (título e situação), mas não o conteúdo de contratos, pesquisas e autos. Ações administrativas ficam registradas
         numa trilha de auditoria.
       </p>
 
-      <h2 id="transferencia">6. Transferência internacional</h2>
+      <h2 id="transferencia">7. Transferência internacional</h2>
       <p>
         A Resend, que envia os e-mails da conta, processa dados nos Estados Unidos. Essa transferência se apoia no art. 33 da
         LGPD, com cláusulas contratuais de proteção de dados com o fornecedor, nos termos da Resolução CD/ANPD nº 19/2024.
         As tarefas de inteligência artificial não envolvem transferência internacional.
       </p>
 
-      <h2 id="cookies">7. Cookies</h2>
+      <h2 id="cookies">8. Cookies</h2>
       <p>
         Usamos apenas cookies estritamente necessários: o cookie de sessão <code>causidico.session_token</code>, que mantém
         você conectado por até 30 dias, e cookies técnicos com o mesmo prefixo usados durante o login. Eles não servem para
@@ -234,7 +293,7 @@ export default function PrivacidadePage() {
         pedir sua autorização antes de ativar qualquer cookie não essencial.
       </p>
 
-      <h2 id="retencao">8. Por quanto tempo guardamos</h2>
+      <h2 id="retencao">9. Por quanto tempo guardamos</h2>
       <TabelaDoc
         cabecalho={["Dado", "Prazo"]}
         linhas={[
@@ -242,6 +301,11 @@ export default function PrivacidadePage() {
             "Conta e conteúdos (contratos, pesquisas, propostas, clientes, triagens, processos e prazos)",
             "Enquanto a conta existir. Você pode apagar cada item quando quiser; ao excluir a conta, tudo é apagado na hora.",
           ],
+          [
+            "Autos de processos (arquivos originais, texto lido de cada página, recibos de envio, buscas salvas, questões jurídicas com as análises e sinais da investigação)",
+            "Enquanto os autos estiverem na conta. Você pode excluí-los quando quiser; excluir o processo ou a conta apaga também os originais. Uma rotina diária confere o armazenamento e apaga arquivos que não estejam mais vinculados a uma conta.",
+          ],
+          ["Envios de autos interrompidos (partes de arquivo que não chegaram por inteiro)", "1 dia"],
           ["Sessão de login", "Até você sair ou até 30 dias sem uso"],
           ["Registros de acesso (IP, data e hora)", "6 meses (Marco Civil da Internet, art. 15)"],
           [
@@ -265,7 +329,7 @@ export default function PrivacidadePage() {
       />
       <p>Após esses prazos, os dados são eliminados por uma rotina automática diária.</p>
 
-      <h2 id="direitos">9. Seus direitos</h2>
+      <h2 id="direitos">10. Seus direitos</h2>
       <p>Pela LGPD (art. 18), você pode, a qualquer momento e sem custo:</p>
       <ul>
         <li>confirmar se tratamos seus dados e acessá-los;</li>
@@ -280,34 +344,36 @@ export default function PrivacidadePage() {
       </ul>
       <p>
         <strong>Como exercer:</strong> em <Link href="/painel/conta">Minha conta</Link> você corrige seus dados, baixa uma
-        cópia completa em formato aberto (JSON) e exclui a conta. Para os demais pedidos, use o formulário{" "}
+        cópia dos seus dados em formato aberto (JSON) e exclui a conta. Os arquivos dos autos que você enviou podem ser
+        baixados, como foram recebidos, em Autos do processo. Para os demais pedidos, use o formulário{" "}
         <Link href="/privacidade/solicitacao">Seus dados (LGPD)</Link>
         {EMPRESA.encarregado && " ou escreva para o encarregado"}. Respondemos em até 15 dias e podemos pedir informações
         para confirmar sua identidade.
       </p>
 
-      <h2 id="seguranca">10. Segurança</h2>
+      <h2 id="seguranca">11. Segurança</h2>
       <p>
         Adotamos medidas técnicas e administrativas para proteger seus dados, entre elas: senhas guardadas apenas como hash,
         conexão criptografada (HTTPS), separação dos dados por conta, acesso da equipe limitado por função, trilha de
-        auditoria das ações administrativas e guarda de registros de acesso. Nenhum sistema é totalmente imune a incidentes.
+        auditoria das ações administrativas e guarda de registros de acesso. Os arquivos dos autos ficam separados por conta
+        e por processo, e a impressão digital (SHA-256) de cada um é conferida antes de cada leitura. Nenhum sistema é totalmente imune a incidentes.
         Se ocorrer um incidente que possa trazer risco ou dano relevante, comunicaremos você e a ANPD nos termos do art. 48
         da LGPD.
       </p>
 
-      <h2 id="menores">11. Menores de idade</h2>
+      <h2 id="menores">12. Menores de idade</h2>
       <p>
         O {EMPRESA.nomeFantasia} é destinado a profissionais e não é direcionado a menores de 18 anos. Se você acredita que
         coletamos dados de um menor, fale conosco para que sejam excluídos.
       </p>
 
-      <h2 id="alteracoes">12. Alterações desta Política</h2>
+      <h2 id="alteracoes">13. Alterações desta Política</h2>
       <p>
         Podemos atualizar esta Política para refletir mudanças no serviço ou na lei. A data e a versão ficam no topo da
         página. Mudanças relevantes serão comunicadas por e-mail e por aviso no painel antes de entrarem em vigor.
       </p>
 
-      <h2 id="contato">13. Como falar conosco</h2>
+      <h2 id="contato">14. Como falar conosco</h2>
       <ul>
         <li>
           <strong>Privacidade e direitos do titular:</strong> <ContatoPrivacidade />
@@ -319,6 +385,22 @@ export default function PrivacidadePage() {
           <strong>Endereço:</strong> {EXIBIR.endereco}
         </li>
       </ul>
+
+      <h2 id="versoes">Versões desta Política</h2>
+      <TabelaDoc
+        cabecalho={["Versão", "O que mudou"]}
+        linhas={[
+          [
+            "01/12/2026",
+            "Questões jurídicas sobre os autos: o texto das páginas recuperadas para a pergunta passa a ser enviado ao modelo de IA executado na própria infraestrutura (nunca a provedores externos), e a pergunta, a resposta conferida e os sinais da investigação ficam salvos na conta.",
+          ],
+          [
+            "30/11/2026",
+            "Inclusão dos autos de processos: guarda dos arquivos originais e do texto lido de cada página, leitura por OCR no servidor, papel do advogado como controlador dos dados de terceiros, prazos de guarda e exclusão.",
+          ],
+          ["02/11/2026", "Versão inicial."],
+        ]}
+      />
     </DocumentoLegal>
   );
 }

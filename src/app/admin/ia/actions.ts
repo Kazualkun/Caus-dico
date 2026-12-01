@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { contracts, recomendacoesPeca, searchHistory, triagens } from "@/db/schema";
+import { autosAnalises, contracts, recomendacoesPeca, searchHistory, triagens } from "@/db/schema";
 import { requirePapel } from "@/lib/auth";
 import { enfileirar, type TipoTarefa, type Transacao } from "@/lib/ai/fila";
 import { registrarAuditoria } from "@/lib/registros";
 import type { ActionState } from "@/lib/types";
 
-const TABELA = { auditoria: contracts, pesquisa: searchHistory, peca: recomendacoesPeca, triagem: triagens } as const;
+const TABELA = { auditoria: contracts, pesquisa: searchHistory, peca: recomendacoesPeca, triagem: triagens, validacao: autosAnalises } as const;
 
 /** Volta o item para "processando" (a triagem não tem coluna de etapa). */
 async function reabrir(tx: Transacao, tipo: TipoTarefa, id: string) {
@@ -17,6 +17,8 @@ async function reabrir(tx: Transacao, tipo: TipoTarefa, id: string) {
   if (tipo === "auditoria") await tx.update(contracts).set({ ...reaberto, progress: "Na fila" }).where(eq(contracts.id, id));
   else if (tipo === "pesquisa") await tx.update(searchHistory).set({ ...reaberto, progress: "Na fila" }).where(eq(searchHistory.id, id));
   else if (tipo === "peca") await tx.update(recomendacoesPeca).set({ ...reaberto, progress: "Na fila" }).where(eq(recomendacoesPeca.id, id));
+  // A validação dos autos usa nomes próprios nas colunas de etapa e de erro.
+  else if (tipo === "validacao") await tx.update(autosAnalises).set({ status: "processando", erro: null, progresso: "Na fila" }).where(eq(autosAnalises.id, id));
   else await tx.update(triagens).set(reaberto).where(eq(triagens.id, id));
 }
 

@@ -32,7 +32,7 @@ export const EMPRESA: Empresa = {
   telefone: null,
   encarregado: null,
   foro: null,
-  hospedagem: "banco de dados PostgreSQL no Neon (região a definir) e hospedagem da aplicação a definir",
+  hospedagem: "banco de dados PostgreSQL no Neon (região a definir); hospedagem da aplicação e armazenamento dos arquivos dos autos a definir",
 };
 
 /** Como os dados de identificação aparecem no site enquanto a empresa está em constituição. */
@@ -56,5 +56,7 @@ export function dadosFaltantes() {
 }
 
 export const VERSAO_TERMOS = "2026-11-02";
-export const VERSAO_PRIVACIDADE = "2026-11-02";
+export const VERSAO_PRIVACIDADE = "2026-12-01";
 export const DATA_DOCUMENTOS = "2 de novembro de 2026";
+/** A Política de Privacidade mudou depois dos demais documentos (autos de processos). */
+export const DATA_PRIVACIDADE = "1º de dezembro de 2026";

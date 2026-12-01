@@ -1,11 +1,12 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { contracts, recomendacoesPeca, searchHistory, triagens } from "@/db/schema";
+import { autosAnalises, autosQuestoes, contracts, recomendacoesPeca, searchHistory, triagens } from "@/db/schema";
 import { analisarContrato, type Perspectiva } from "@/lib/ai/contract-team";
 import { pesquisar } from "@/lib/ai/research";
 import { recomendarPeca } from "@/lib/ai/pecas";
 import { analisarCaso, LIMITE_TEXTO_CASO } from "@/lib/ai/analise-caso";
+import { analisarQuestao } from "@/lib/autos/analise";
 import { anonimizar } from "@/lib/anonimizar";
 import { textoDoCaso } from "@/lib/triagem";
 import { mensagemDeErro } from "@/lib/ai/ollama";
@@ -136,6 +137,65 @@ export async function processarTriagem(id: string): Promise<Desfecho> {
   } catch (e) {
     console.error("[triagem] falha", id, e);
     await db.update(triagens).set({ status: "erro", error: mensagemDeErro(e) }).where(eq(triagens.id, id));
+    return "erro";
+  }
+}
+
+/**
+ * Validação jurídica de uma questão sobre os autos (Etapa 3): recuperação no
+ * corte, afirmações do modelo, conferência determinística, julgador simulado,
+ * auditor independente e decisão por critérios. A decisão (responder, bloquear
+ * ou abster-se) não é do modelo: sai de src/lib/autos/criterios.ts.
+ */
+export async function processarValidacao(analiseId: string): Promise<Desfecho> {
+  const [row] = await db
+    .select({ a: autosAnalises, q: autosQuestoes })
+    .from(autosAnalises)
+    .innerJoin(autosQuestoes, eq(autosQuestoes.id, autosAnalises.questaoId))
+    .where(eq(autosAnalises.id, analiseId))
+    .limit(1);
+  if (!row) return "ausente";
+  if (row.a.status !== "processando") return jaResolvida(row.a.status === "concluida" ? "concluido" : "erro");
+
+  const comeco = Date.now();
+  const onEtapa = etapaSeExistir((progresso) => db.update(autosAnalises).set({ progresso }).where(eq(autosAnalises.id, analiseId)));
+  try {
+    const resultado = await analisarQuestao({
+      userId: row.a.userId,
+      processoId: row.a.processoId,
+      questao: { pergunta: row.q.pergunta, polo: row.q.polo, rito: row.q.rito, ato: row.q.ato },
+      // O corte gravado é o instante da análise; "agora" fica nulo até aqui para a busca usar o estado vigente.
+      corte: row.a.corte,
+      rastreio: { userId: row.a.userId, recurso: "validacao_autos", referenciaId: analiseId },
+      onEtapa,
+    });
+    await db
+      .update(autosAnalises)
+      .set({
+        status: "concluida",
+        progresso: null,
+        erro: null,
+        decisao: resultado.decisao,
+        resposta: resultado.resposta,
+        conferencias: resultado.conferencias,
+        erros: resultado.erros,
+        criterios: resultado.criterios,
+        escopo: resultado.escopo,
+        versoes: resultado.versoes,
+        impressao: resultado.impressao,
+        modelo: resultado.modelo,
+        concluidaEm: new Date(),
+        duracaoMs: Date.now() - comeco,
+      })
+      .where(eq(autosAnalises.id, analiseId));
+    return "concluido";
+  } catch (e) {
+    if (e instanceof ItemRemovidoError) return "ausente";
+    console.error("[autos/validacao] falha", analiseId, e);
+    await db
+      .update(autosAnalises)
+      .set({ status: "erro", progresso: null, erro: mensagemDeErro(e), duracaoMs: Date.now() - comeco })
+      .where(eq(autosAnalises.id, analiseId));
     return "erro";
   }
 }

@@ -1,4 +1,7 @@
 import "server-only";
+import { request as pedirHttp } from "node:http";
+import { request as pedirHttps } from "node:https";
+import { Readable } from "node:stream";
 import { z } from "zod";
 import { registrarUsoIa } from "@/lib/registros";
 
@@ -143,27 +146,81 @@ function corpoDoPedido(p: Pedido) {
   };
 }
 
-async function chamarModelo(pedido: Pedido): Promise<RespostaOllama> {
-  let resposta: Response;
-  try {
-    resposta = await fetch(new URL(PROTOCOLO_OPENAI ? "/v1/chat/completions" : "/api/chat", OLLAMA_URL), {
-      method: "POST",
-      headers: CABECALHOS,
-      body: JSON.stringify(corpoDoPedido(pedido)),
-      signal: AbortSignal.timeout(TEMPO_MAXIMO_CHAMADA_MS),
+type RespostaHttp = { status: number; corpo: CorpoHttp; texto: () => Promise<string> };
+
+/**
+ * POST com streaming direto no node:http, e não no fetch.
+ *
+ * O fetch do Node desiste de esperar o começo da resposta em 5 minutos
+ * (`headersTimeout` do undici, que não é configurável por requisição). Um prompt
+ * longo numa máquina sem GPU leva mais que isso só para ser lido: medido em
+ * 6,4 tokens/s na CPU, um prompt de 4 mil tokens passa de 10 minutos antes do
+ * primeiro token de resposta. O teto que vale é o nosso
+ * (TEMPO_MAXIMO_CHAMADA_MS), aplicado ao pedido inteiro.
+ */
+function pedirStreaming(url: URL, corpo: string): Promise<RespostaHttp> {
+  return new Promise((resolve, reject) => {
+    const cliente = url.protocol === "https:" ? pedirHttps : pedirHttp;
+    const requisicao = cliente(
+      url,
+      { method: "POST", headers: { ...CABECALHOS, "content-length": String(Buffer.byteLength(corpo)) } },
+      (resposta) => {
+        resposta.on("close", () => clearTimeout(teto));
+        resolve({
+          status: resposta.statusCode ?? 0,
+          corpo: Readable.toWeb(resposta) as CorpoHttp,
+          texto: async () => {
+            const pedacos: string[] = [];
+            for await (const p of resposta) pedacos.push(String(p));
+            return pedacos.join("");
+          },
+        });
+      },
+    );
+    // Teto do pedido inteiro, inclusive a leitura da resposta: uma geração que
+    // continua pingando tokens para sempre também precisa terminar.
+    const teto = setTimeout(() => requisicao.destroy(new TempoEsgotadoError()), TEMPO_MAXIMO_CHAMADA_MS);
+    // E sem nenhum byte por esse mesmo tempo (um prompt longo sem GPU fica minutos
+    // em silêncio antes do primeiro token, então o limite não pode ser curto).
+    requisicao.setTimeout(TEMPO_MAXIMO_CHAMADA_MS, () => requisicao.destroy(new TempoEsgotadoError()));
+    requisicao.on("error", (e) => {
+      clearTimeout(teto);
+      reject(e);
     });
+    requisicao.end(corpo);
+  });
+}
+
+class TempoEsgotadoError extends Error {}
+
+const DEMOROU = "A IA demorou demais para responder. Tente novamente.";
+const eTempoEsgotado = (e: unknown) => e instanceof TempoEsgotadoError || (e instanceof Error && e.cause instanceof TempoEsgotadoError);
+
+async function chamarModelo(pedido: Pedido): Promise<RespostaOllama> {
+  let resposta: RespostaHttp;
+  try {
+    resposta = await pedirStreaming(
+      new URL(PROTOCOLO_OPENAI ? "/v1/chat/completions" : "/api/chat", OLLAMA_URL),
+      JSON.stringify(corpoDoPedido(pedido)),
+    );
   } catch (e) {
-    if (e instanceof Error && e.name === "TimeoutError") throw new IaAvisoError("A IA demorou demais para responder. Tente novamente.");
+    if (eTempoEsgotado(e)) throw new IaAvisoError(DEMOROU);
     throw new IaIndisponivelError(`sem conexão com o servidor de IA em ${OLLAMA_URL} (rode npm run ia:iniciar): ${e instanceof Error ? e.message : e}`);
   }
-  if (!resposta.ok || !resposta.body) {
-    const texto = await resposta.text().catch(() => "");
+  if (resposta.status < 200 || resposta.status >= 300) {
+    const texto = await resposta.texto().catch(() => "");
     if (resposta.status === 404) throw new IaIndisponivelError(`modelo ${MODEL} não encontrado (rode npm run ia:baixar -- ${MODEL}): ${texto}`);
     throw new Error(`O servidor de IA respondeu HTTP ${resposta.status}: ${texto.slice(0, 500)}`);
   }
-  return PROTOCOLO_OPENAI ? lerStreamingOpenAi(resposta.body) : lerStreamingOllama(resposta.body);
+  try {
+    return await (PROTOCOLO_OPENAI ? lerStreamingOpenAi(resposta.corpo) : lerStreamingOllama(resposta.corpo));
+  } catch (e) {
+    if (eTempoEsgotado(e)) throw new IaAvisoError(DEMOROU);
+    throw e;
+  }
 }
 
+/** O mesmo tipo de fluxo que o fetch devolveria, para o leitor de streaming não mudar. */
 type CorpoHttp = NonNullable<Response["body"]>;
 
 /** Linhas completas de um streaming de texto. */

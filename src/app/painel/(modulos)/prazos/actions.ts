@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { diasSemExpediente, prazos, processos } from "@/db/schema";
 import { requireSubscriber } from "@/lib/auth";
 import { clienteDoUsuario } from "@/lib/crm";
+import { removerOriginaisDoProcesso } from "@/lib/autos/armazenamento";
 import { calcularPrazo, dataValida, DIAS_USUAIS, MAXIMO_DIAS, type ParametrosPrazo } from "@/lib/prazos/calculo";
 import type { ActionState } from "@/lib/types";
 
@@ -116,7 +117,11 @@ export async function arquivarProcesso(id: string, arquivar: boolean) {
 
 export async function excluirProcesso(id: string) {
   const viewer = await requireSubscriber();
-  await db.delete(processos).where(and(eq(processos.id, id), eq(processos.userId, viewer.id)));
+  const apagados = await db.delete(processos).where(and(eq(processos.id, id), eq(processos.userId, viewer.id))).returning({ id: processos.id });
+  // Os autos caem em cascata no banco; os originais ficam no armazenamento e saem aqui.
+  if (apagados.length) {
+    await removerOriginaisDoProcesso(viewer.id, id).catch((e) => console.error("[processos] falha ao apagar os originais dos autos", id, e));
+  }
   redirect("/painel/prazos");
 }
 

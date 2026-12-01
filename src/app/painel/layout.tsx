@@ -8,6 +8,7 @@ import { RodapeCompacto } from "@/components/site-chrome";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireViewer, getViewer, temPapel } from "@/lib/auth";
 import { PLANS } from "@/lib/plans";
+import { autosHabilitado } from "@/lib/autos/habilitado";
 import { sair } from "@/app/(auth)/actions";
 
 async function LoginGate({ children }: { children: React.ReactNode }) {
@@ -18,7 +19,7 @@ async function LoginGate({ children }: { children: React.ReactNode }) {
 /** Navegação com o item de administração para quem é da equipe. */
 async function NavDoUsuario() {
   const viewer = await getViewer();
-  return <AppNav equipe={temPapel(viewer, "suporte")} />;
+  return <AppNav equipe={temPapel(viewer, "suporte")} autos={autosHabilitado()} />;
 }
 
 async function ContaResumo() {
@@ -52,7 +53,7 @@ export default function PainelLayout({ children }: { children: React.ReactNode }
         <div className="flex h-16 items-center px-6">
           <Wordmark href="/painel" />
         </div>
-        <Suspense fallback={<AppNav estatico />}>
+        <Suspense fallback={<AppNav estatico autos={autosHabilitado()} />}>
           <NavDoUsuario />
         </Suspense>
         <div className="mt-auto hidden border-t border-border p-4 lg:block">

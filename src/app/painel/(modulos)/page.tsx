@@ -124,17 +124,20 @@ const ROTA_E_ROTULO: Record<Exclude<TipoTarefa, "triagem">, [string, string]> = 
   auditoria: ["/painel/contratos", "Auditoria"],
   pesquisa: ["/painel/pesquisa", "Pesquisa"],
   peca: ["/painel/pecas", "Recomendação de peça"],
+  validacao: ["/painel/autos/analise", "Validação jurídica dos autos"],
 };
 
 /** Tarefas de IA do usuário na fila ou em andamento, com a previsão de cada uma. */
 async function AnalisesEmAndamento() {
   const viewer = await requireSubscriber();
   const { rows } = await pool.query<{ tipo: Exclude<TipoTarefa, "triagem">; referenciaId: string; titulo: string | null }>(
-    `select t.tipo, t.referencia_id as "referenciaId", coalesce(c.title, s.query, p.titulo) as titulo
+    `select t.tipo, t.referencia_id as "referenciaId", coalesce(c.title, s.query, p.titulo, v.pergunta) as titulo
        from tarefas_ia t
        left join contracts c on t.tipo = 'auditoria' and c.id = t.referencia_id
        left join search_history s on t.tipo = 'pesquisa' and s.id = t.referencia_id
        left join recomendacoes_peca p on t.tipo = 'peca' and p.id = t.referencia_id
+       left join (select a.id, q.pergunta from autos_analises a join autos_questoes q on q.id = a.questao_id) v
+              on t.tipo = 'validacao' and v.id = t.referencia_id
       where t.user_id = $1 and t.status in ('na_fila', 'processando') and t.tipo <> 'triagem'
       order by t.criada_em`,
     [viewer.id],

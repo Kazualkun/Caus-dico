@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { lgpdSolicitacoes, users } from "@/db/schema";
 import { requireViewer } from "@/lib/auth";
 import { cancelSubscription } from "@/lib/billing/asaas";
+import { removerOriginaisDoUsuario } from "@/lib/autos/armazenamento";
 import { registrarAuditoria } from "@/lib/registros";
 import { UFS } from "@/lib/format";
 import type { ActionState } from "@/lib/types";
@@ -64,8 +65,10 @@ export async function excluirConta(_prev: ActionState, formData: FormData): Prom
     respondidaEm: new Date(),
   });
   await registrarAuditoria({ ator: { id: viewer.id, email: viewer.email }, acao: "conta.excluida_pelo_titular", alvoTipo: "usuario", alvoId: viewer.id });
-  // Sessões, contratos, propostas, pesquisas e aceites caem em cascata.
+  // Sessões, contratos, propostas, pesquisas, autos e aceites caem em cascata.
   await db.delete(users).where(eq(users.id, viewer.id));
+  // Os originais dos autos ficam fora do banco; a rotina diária apaga o que sobrar se isto falhar.
+  await removerOriginaisDoUsuario(viewer.id).catch((e) => console.error("[exclusão] falha ao apagar os originais dos autos", viewer.id, e));
 
   redirect("/?conta=excluida");
 }
